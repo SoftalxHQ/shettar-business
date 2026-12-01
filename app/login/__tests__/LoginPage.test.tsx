@@ -74,7 +74,7 @@ describe("LoginPage", () => {
   it("shows validation error when Business ID is missing on first-time setup", async () => {
     renderWithStore(true);
     fireEvent.change(screen.getByLabelText(/email/i), { target: { value: "admin@hotel.com" } });
-    fireEvent.change(screen.getByLabelText(/password/i), { target: { value: "password" } });
+    fireEvent.change(screen.getByLabelText(/password/i, { selector: "input" }), { target: { value: "password" } });
     fireEvent.submit(screen.getByRole("button", { name: /sign in/i }));
     await waitFor(() => {
       expect(screen.getByText(/business id is required/i)).toBeInTheDocument();
@@ -101,11 +101,11 @@ describe("LoginPage", () => {
 
     const store = renderWithStore(false);
     fireEvent.change(screen.getByLabelText(/email/i), { target: { value: "admin@hotel.com" } });
-    fireEvent.change(screen.getByLabelText(/password/i), { target: { value: "password" } });
+    fireEvent.change(screen.getByLabelText(/password/i, { selector: "input" }), { target: { value: "password" } });
     fireEvent.submit(screen.getByRole("button", { name: /sign in/i }));
 
     await waitFor(() => {
-      expect(mockPush).toHaveBeenCalledWith("/dashboard");
+      expect(mockPush).toHaveBeenCalledWith("/dashboard/business");
     });
 
     const state = store.getState().auth;
@@ -118,7 +118,7 @@ describe("LoginPage", () => {
 
     renderWithStore(false);
     fireEvent.change(screen.getByLabelText(/email/i), { target: { value: "bad@hotel.com" } });
-    fireEvent.change(screen.getByLabelText(/password/i), { target: { value: "wrong" } });
+    fireEvent.change(screen.getByLabelText(/password/i, { selector: "input" }), { target: { value: "wrong" } });
     fireEvent.submit(screen.getByRole("button", { name: /sign in/i }));
 
     await waitFor(() => {
