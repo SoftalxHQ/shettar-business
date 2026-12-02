@@ -1,5 +1,13 @@
 # Shettar Business release notes
 
+## 0.1.73
+
+### Highlights
+
+- Front desk room availability opens a per-room grid for the selected dates, with Available / Booked / Occupied switch tiles
+- Staff can switch an online guest to the same or a higher-priced room after an emailed code; upgrades are collected at the desk
+- Dependency audit: `tar` 8.0.2
+
 ## 0.1.72
 
 ### Highlights
