@@ -37,6 +37,7 @@ import { LoadingSpinner } from "@/components/ui/loading-spinner"
 import { DigitalClock } from "@/components/digital-clock"
 import { Switch } from "@/components/ui/switch"
 import { Label } from "@/components/ui/label"
+import { RoomInventoryPanel } from "@/components/room-inventory-panel"
 
 const CLOCK_VISIBLE_KEY = "shettar_front_desk_clock_visible"
 
@@ -82,6 +83,7 @@ export default function DashboardPage() {
   const [showMapModal, setShowMapModal] = useState(false)
   const [mapLoading, setMapLoading] = useState(true)
   const [clockVisible, setClockVisible] = useState(true)
+  const [inventoryType, setInventoryType] = useState<RoomTypeAvailability | null>(null)
 
   useEffect(() => {
     setClockVisible(readClockVisible())
@@ -431,13 +433,20 @@ export default function DashboardPage() {
                 </div>
                 <p className="text-sm text-slate-600 font-medium">No room types configured yet</p>
               </div>
+            ) : inventoryType ? (
+              <div className="p-3 sm:p-4">
+                <RoomInventoryPanel
+                  businessId={businessId ?? ""}
+                  roomType={inventoryType}
+                  roomTypes={roomAvailability}
+                  startDate={startDateStr}
+                  endDate={endDateStr}
+                  onBack={() => setInventoryType(null)}
+                  onSwitched={() => { void fetchRoomAvailability({ silent: true }) }}
+                />
+              </div>
             ) : (
               <div className="p-3 sm:p-4">
-                {/*
-                  Compact tiles: 2 cols on sm, 3 on lg, 4 on xl.
-                  Content-sized (no stretch) so 2 types don’t leave a huge empty card,
-                  and 6–7 types wrap into a scannable grid that scrolls inside the panel.
-                */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2.5 content-start">
                   {roomAvailability.map((roomType) => {
                     const isFull = roomType.available === 0
@@ -462,9 +471,11 @@ export default function DashboardPage() {
                         : "bg-emerald-50 text-emerald-700"
 
                     return (
-                      <div
-                        key={roomType.type}
-                        className="rounded-xl border border-slate-200/90 bg-slate-50/50 px-3 py-3 hover:bg-white hover:border-slate-300 hover:shadow-sm transition-all"
+                      <button
+                        type="button"
+                        key={roomType.room_type_id ?? roomType.type}
+                        onClick={() => setInventoryType(roomType)}
+                        className="rounded-xl border border-slate-200/90 bg-slate-50/50 px-3 py-3 hover:bg-white hover:border-slate-300 hover:shadow-sm transition-all text-left"
                       >
                         <div className="flex items-center justify-between gap-2 mb-2">
                           <h3 className="truncate text-sm font-semibold text-slate-900" title={roomType.type}>
@@ -506,7 +517,7 @@ export default function DashboardPage() {
                             style={{ width: `${Math.min(100, Math.max(0, utilizationRate))}%` }}
                           />
                         </div>
-                      </div>
+                      </button>
                     )
                   })}
                 </div>

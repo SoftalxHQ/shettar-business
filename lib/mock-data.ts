@@ -263,6 +263,7 @@ export const MOCK_STAFF: StaffMember[] = [
 ]
 
 export interface RoomTypeAvailability {
+  room_type_id?: number
   type: string
   available: number
   total: number
