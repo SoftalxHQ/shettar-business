@@ -1,5 +1,13 @@
 # Shettar Business release notes
 
+## 0.1.74
+
+### Highlights
+
+- Walk-in check-out cannot be the same day as check-in
+- Smaller room tiles on the new-booking form
+- Android APK **Download update** opens the installer instead of doing nothing (https open permission, install-packages, errors shown on the update card)
+
 ## 0.1.73
 
 ### Highlights
