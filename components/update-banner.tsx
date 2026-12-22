@@ -89,7 +89,11 @@ export function UpdateBanner() {
       {version ? (
         <button
           type="button"
-          onClick={() => void openExternalUrl(changelogUrl)}
+          onClick={() => {
+            void openExternalUrl(changelogUrl).catch((err) => {
+              console.error("Failed to open changelog:", err);
+            });
+          }}
           className="mt-1.5 inline-flex items-center gap-1 text-xs font-medium text-indigo-700 hover:text-indigo-900 underline-offset-2 hover:underline"
         >
           View changelog

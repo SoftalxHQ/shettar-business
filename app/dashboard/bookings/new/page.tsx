@@ -1,12 +1,13 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useState, useEffect, useMemo } from "react"
 import { DashboardLayout } from "@/components/dashboard-layout"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { ArrowLeft, Calendar, UserPlus, DollarSign } from "lucide-react"
+import { RoomSwitchTile, type InventoryRoom } from "@/components/room-inventory-panel"
 import { useRouter } from "next/navigation"
 import { useAuth } from "@/lib/auth-context"
 import { getAuthToken } from "@/lib/storage"
@@ -26,6 +27,23 @@ interface RoomType {
   is_available: boolean
 }
 
+function addDaysYmd(ymd: string, days: number) {
+  const [year, month, day] = ymd.split("-").map(Number)
+  const date = new Date(year, month - 1, day + days)
+  const y = date.getFullYear()
+  const m = String(date.getMonth() + 1).padStart(2, "0")
+  const d = String(date.getDate()).padStart(2, "0")
+  return `${y}-${m}-${d}`
+}
+
+function todayYmd() {
+  const date = new Date()
+  const y = date.getFullYear()
+  const m = String(date.getMonth() + 1).padStart(2, "0")
+  const d = String(date.getDate()).padStart(2, "0")
+  return `${y}-${m}-${d}`
+}
+
 export default function NewBookingPage() {
   const router = useRouter()
   const { businessId, logout } = useAuth()
@@ -33,6 +51,9 @@ export default function NewBookingPage() {
   const [walkInLocked, setWalkInLocked] = useState(false)
   const [roomTypes, setRoomTypes] = useState<RoomType[]>([])
   const [loadingRoomTypes, setLoadingRoomTypes] = useState(false)
+  const [inventoryRooms, setInventoryRooms] = useState<InventoryRoom[]>([])
+  const [loadingRooms, setLoadingRooms] = useState(false)
+  const [selectedRoomIds, setSelectedRoomIds] = useState<number[]>([])
 
   const [formData, setFormData] = useState({
     first_name: "",
@@ -85,6 +106,51 @@ export default function NewBookingPage() {
       }
     }
   }, [businessId, formData.check_in_date, formData.check_out_date])
+
+  const roomsNeeded = Math.max(1, Number(formData.number_of_rooms) || 1)
+
+  useEffect(() => {
+    setSelectedRoomIds([])
+    setInventoryRooms([])
+    if (!businessId || !formData.room_type_id || !formData.check_in_date || !formData.check_out_date) return
+
+    const checkIn = new Date(formData.check_in_date)
+    const checkOut = new Date(formData.check_out_date)
+    if (checkOut <= checkIn) return
+
+    let cancelled = false
+    const token = getAuthToken()
+    const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000"
+    setLoadingRooms(true)
+    fetch(
+      `${API_URL}/api/v1/user_businesses/${businessId}/room_types/${formData.room_type_id}/inventory?start_date=${formData.check_in_date}&end_date=${formData.check_out_date}`,
+      { headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" } },
+    )
+      .then(async (response) => {
+        if (!response.ok) return
+        const data = await response.json()
+        if (!cancelled) setInventoryRooms(data.rooms || [])
+      })
+      .catch(() => {
+        if (!cancelled) toast.error("Failed to load rooms for this type")
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingRooms(false)
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [businessId, formData.room_type_id, formData.check_in_date, formData.check_out_date])
+
+  useEffect(() => {
+    setSelectedRoomIds((ids) => ids.slice(0, roomsNeeded))
+  }, [roomsNeeded])
+
+  const availableInventoryRooms = useMemo(
+    () => inventoryRooms.filter((room) => room.status === "available"),
+    [inventoryRooms],
+  )
 
   const fetchAvailableRoomTypes = async () => {
     try {
@@ -143,6 +209,11 @@ export default function NewBookingPage() {
       return
     }
 
+    if (selectedRoomIds.length !== roomsNeeded) {
+      toast.error(`Select ${roomsNeeded} room${roomsNeeded === 1 ? "" : "s"} for this booking`)
+      return
+    }
+
     try {
       setIsLoading(true)
       const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000"
@@ -161,7 +232,8 @@ export default function NewBookingPage() {
           end_date: formData.check_out_date,
           guests: formData.guests,
           children: formData.children,
-          number_of_room: formData.number_of_rooms,
+          number_of_room: roomsNeeded,
+          room_ids: selectedRoomIds,
           payment_method: formData.payment_method,
         },
       }
@@ -415,9 +487,15 @@ export default function NewBookingPage() {
                       if (date) {
                         const offset = date.getTimezoneOffset()
                         const adjustedDate = new Date(date.getTime() - offset * 60 * 1000)
+                        const check_in_date = adjustedDate.toISOString().split("T")[0]
+                        const check_out_date =
+                          formData.check_out_date && formData.check_out_date <= check_in_date
+                            ? ""
+                            : formData.check_out_date
                         setFormData({
                           ...formData,
-                          check_in_date: adjustedDate.toISOString().split("T")[0],
+                          check_in_date,
+                          check_out_date,
                         })
                       }
                     }}
@@ -448,7 +526,7 @@ export default function NewBookingPage() {
                       }
                     }}
                     options={{
-                      minDate: formData.check_in_date || "today",
+                      minDate: addDaysYmd(formData.check_in_date || todayYmd(), 1),
                       dateFormat: "Y-m-d",
                       disableMobile: true,
                     }}
@@ -462,7 +540,10 @@ export default function NewBookingPage() {
                   </Label>
                   <Select
                     value={formData.room_type_id}
-                    onValueChange={(value) => setFormData({ ...formData, room_type_id: value })}
+                    onValueChange={(value) => {
+                      setSelectedRoomIds([])
+                      setFormData({ ...formData, room_type_id: value })
+                    }}
                     disabled={
                       loadingRoomTypes ||
                       !formData.check_in_date ||
@@ -534,6 +615,52 @@ export default function NewBookingPage() {
                   />
                 </div>
               </div>
+
+              {formData.room_type_id && formData.check_in_date && formData.check_out_date ? (
+                <div className="space-y-2 pt-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <Label className="text-xs text-slate-600">
+                      Select rooms <span className="text-rose-500">*</span>
+                    </Label>
+                    <span className="text-[11px] tabular-nums text-slate-500">
+                      {selectedRoomIds.length} of {roomsNeeded} selected
+                    </span>
+                  </div>
+                  {loadingRooms ? (
+                    <div className="flex justify-center py-6">
+                      <LoadingSpinner size={24} />
+                    </div>
+                  ) : availableInventoryRooms.length === 0 ? (
+                    <p className="text-xs text-rose-600 font-medium">No available rooms for this type and dates</p>
+                  ) : (
+                    <div className="grid grid-cols-4 sm:grid-cols-6 lg:grid-cols-8 gap-1.5">
+                      {inventoryRooms.map((room) => {
+                        const selected = selectedRoomIds.includes(room.id)
+                        const available = room.status === "available"
+                        const atLimit = !selected && selectedRoomIds.length >= roomsNeeded
+                        return (
+                          <RoomSwitchTile
+                            key={room.id}
+                            room={room}
+                            compact
+                            disabled={!available || atLimit}
+                            selectedDest={selected}
+                            selectedGuest={false}
+                            onClick={() => {
+                              if (!available) return
+                              setSelectedRoomIds((ids) => {
+                                if (ids.includes(room.id)) return ids.filter((id) => id !== room.id)
+                                if (ids.length >= roomsNeeded) return ids
+                                return [...ids, room.id]
+                              })
+                            }}
+                          />
+                        )
+                      })}
+                    </div>
+                  )}
+                </div>
+              ) : null}
             </div>
           </form>
 
@@ -550,6 +677,17 @@ export default function NewBookingPage() {
                   {selectedRoom?.name || "—"}
                 </span>
               </div>
+              {selectedRoomIds.length > 0 && (
+                <div className="flex justify-between gap-3">
+                  <span className="text-slate-500">Numbers</span>
+                  <span className="font-medium text-right text-slate-900 tabular-nums">
+                    {inventoryRooms
+                      .filter((room) => selectedRoomIds.includes(room.id))
+                      .map((room) => `R${room.number}`)
+                      .join(", ")}
+                  </span>
+                </div>
+              )}
               <div className="flex justify-between gap-3">
                 <span className="text-slate-500">Rate</span>
                 <span className="font-medium tabular-nums">
@@ -602,7 +740,7 @@ export default function NewBookingPage() {
 
               <Button
                 type="button"
-                disabled={isLoading || walkInLocked}
+                disabled={isLoading || walkInLocked || selectedRoomIds.length !== roomsNeeded}
                 className="w-full h-10 rounded-lg bg-indigo-600 hover:bg-indigo-700 font-semibold"
                 onClick={() => {
                   const form = document.getElementById("new-booking-form") as HTMLFormElement | null

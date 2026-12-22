@@ -315,17 +315,16 @@ export const openExternalUrl = async (url: string): Promise<void> => {
   if (!url) return;
 
   if (isTauri()) {
-    try {
-      const { open } = await import("@tauri-apps/plugin-shell");
-      await open(url);
-      return;
-    } catch (error) {
-      console.error("Failed to open URL via Tauri shell:", error);
-    }
+    const { open } = await import("@tauri-apps/plugin-shell");
+    await open(url);
+    return;
   }
 
   if (typeof window !== "undefined") {
-    window.open(url, "_blank", "noopener,noreferrer");
+    const opened = window.open(url, "_blank", "noopener,noreferrer");
+    if (!opened) {
+      throw new Error("Could not open the download. Allow pop-ups and try again.");
+    }
   }
 };
 

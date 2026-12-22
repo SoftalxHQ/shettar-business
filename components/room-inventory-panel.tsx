@@ -37,8 +37,9 @@ type InventoryPayload = {
 }
 
 type SwitchPreview = {
-  expires_at: string
-  guest_email: string
+  applied?: boolean
+  expires_at?: string
+  guest_email?: string
   from_room_number: number
   from_room_type: string
   to_room_number: number
@@ -54,6 +55,7 @@ type SwitchGuest = {
   roomTypeId: number
   roomTypeName: string
   price: number
+  bookingSource: string | null
 }
 
 const STATUS_SCREEN: Record<InventoryRoomStatus, { screen: string; text: string; plate: string; label: string }> = {
@@ -87,18 +89,20 @@ function formatNaira(value: number) {
   return `₦${Number(value).toLocaleString()}`
 }
 
-function RoomSwitchTile({
+export function RoomSwitchTile({
   room,
   disabled,
   selectedDest,
   selectedGuest,
   onClick,
+  compact = false,
 }: {
   room: InventoryRoom
   disabled: boolean
   selectedDest: boolean
   selectedGuest: boolean
   onClick: () => void
+  compact?: boolean
 }) {
   const style = STATUS_SCREEN[room.status]
 
@@ -108,8 +112,9 @@ function RoomSwitchTile({
       disabled={disabled}
       onClick={onClick}
       className={cn(
-        "aspect-square rounded-[1.35rem] border-2 p-2.5 text-left shadow-sm transition-all",
+        "aspect-square text-left shadow-sm transition-all",
         "bg-gradient-to-b from-slate-50 to-slate-200/80",
+        compact ? "rounded-xl border p-1.5" : "rounded-[1.35rem] border-2 p-2.5",
         style.plate,
         !disabled && "hover:-translate-y-0.5 hover:shadow-md cursor-pointer",
         disabled && "cursor-default opacity-90",
@@ -120,16 +125,28 @@ function RoomSwitchTile({
       <div className="flex h-full flex-col">
         <div
           className={cn(
-            "rounded-lg px-1.5 py-1.5 text-center ring-1 ring-black/20",
+            "text-center ring-1 ring-black/20",
+            compact ? "rounded-md px-1 py-0.5" : "rounded-lg px-1.5 py-1.5",
             style.screen,
           )}
         >
-          <span className={cn("block text-[10px] font-semibold uppercase tracking-[0.14em] leading-none", style.text)}>
+          <span
+            className={cn(
+              "block font-semibold uppercase leading-none",
+              compact ? "text-[8px] tracking-[0.1em]" : "text-[10px] tracking-[0.14em]",
+              style.text,
+            )}
+          >
             {style.label}
           </span>
         </div>
         <div className="flex flex-1 items-center justify-center">
-          <span className="text-2xl font-bold tabular-nums tracking-tight text-slate-900 leading-none">
+          <span
+            className={cn(
+              "font-bold tabular-nums tracking-tight text-slate-900 leading-none",
+              compact ? "text-lg" : "text-2xl",
+            )}
+          >
             R{room.number}
           </span>
         </div>
@@ -231,6 +248,7 @@ export function RoomInventoryPanel({
         roomTypeId: inventory?.room_type_id ?? roomType.room_type_id ?? 0,
         roomTypeName: inventory?.room_type_name ?? roomType.type,
         price: Number(inventory?.price ?? roomType.price ?? 0),
+        bookingSource: room.reservation.booking_source,
       })
       setDestRoom(null)
       setPreview(null)
@@ -238,18 +256,33 @@ export function RoomInventoryPanel({
     }
   }
 
+  const walkInSwitch = switchGuest?.bookingSource === "walk_in"
+  const walkInUpgrade = walkInSwitch && Number(viewType.price ?? 0) > switchGuest.price
+
+  const finishSwitch = () => {
+    resetSwitch()
+    onSwitched()
+    if (viewType.room_type_id) void loadInventory(viewType.room_type_id)
+  }
+
   const sendCode = async () => {
     if (!switchGuest || !destRoom) return
     setSending(true)
     setError(null)
     try {
+      const body: { to_room_id: number; payment_method?: string } = { to_room_id: destRoom.id }
+      if (walkInUpgrade) body.payment_method = paymentMethod
       const response = await api.postBusinessData<{ data: SwitchPreview }>(
         `/api/v1/user_businesses/${businessId}/reservations/${switchGuest.bookingId}/room_switches`,
-        { to_room_id: destRoom.id },
+        body,
       )
+      if (response.data?.applied) {
+        finishSwitch()
+        return
+      }
       setPreview(response.data)
     } catch (err) {
-      setError(err instanceof ApiError || err instanceof Error ? err.message : "Could not send code")
+      setError(err instanceof ApiError || err instanceof Error ? err.message : walkInSwitch ? "Could not switch room" : "Could not send code")
     } finally {
       setSending(false)
     }
@@ -266,9 +299,7 @@ export function RoomInventoryPanel({
         `/api/v1/user_businesses/${businessId}/reservations/${switchGuest.bookingId}/room_switches/confirm`,
         body,
       )
-      resetSwitch()
-      onSwitched()
-      if (viewType.room_type_id) void loadInventory(viewType.room_type_id)
+      finishSwitch()
     } catch (err) {
       setError(err instanceof ApiError || err instanceof Error ? err.message : "Could not switch room")
     } finally {
@@ -390,13 +421,23 @@ export function RoomInventoryPanel({
               {preview.balance_due > 0
                 ? ` · collect ${formatNaira(preview.balance_due)} at the desk`
                 : " · no extra charge"}
-              <span className="block text-xs text-slate-500 mt-0.5">
-                Code sent to {preview.guest_email}
-              </span>
+              {preview.guest_email ? (
+                <span className="block text-xs text-slate-500 mt-0.5">
+                  Code sent to {preview.guest_email}
+                </span>
+              ) : null}
             </p>
           )}
 
-          {preview && preview.balance_due > 0 && (
+          {walkInSwitch && !preview && (
+            <p className="text-sm text-slate-700">
+              {walkInUpgrade
+                ? "Collect the rate difference at the desk, then switch. The guest is notified by email if one is on file."
+                : "Switch now at the desk. The guest is notified by email if one is on file."}
+            </p>
+          )}
+
+          {((preview && preview.balance_due > 0) || walkInUpgrade) && (
             <div className="flex gap-1.5">
               {(["cash", "pos", "transfer"] as const).map((method) => (
                 <button
@@ -416,7 +457,16 @@ export function RoomInventoryPanel({
             </div>
           )}
 
-          {preview ? (
+          {walkInSwitch ? (
+            <Button
+              type="button"
+              className="bg-indigo-600 hover:bg-indigo-700"
+              disabled={sending}
+              onClick={() => void sendCode()}
+            >
+              {sending ? "Switching…" : "Switch room"}
+            </Button>
+          ) : preview ? (
             <div className="flex flex-col sm:flex-row gap-2">
               <Input
                 inputMode="numeric"
