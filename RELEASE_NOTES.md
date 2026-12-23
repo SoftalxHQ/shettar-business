@@ -1,5 +1,12 @@
 # Shettar Business release notes
 
+## 0.1.76
+
+### Highlights
+
+- Android APK/AAB is release-signed with the Play keystore (debug fallback only if signing secrets are missing)
+- Rails registration still runs if the iOS job is cancelled
+
 ## 0.1.75
 
 ### Highlights
