@@ -628,13 +628,14 @@ jobs:
   register-release:
     name: Register release with Rails API
     needs: [prepare-release, publish-tauri, publish-android, publish-ios]
-    # Proceed when desktop/android succeed even if iOS was skipped or failed (continue-on-error).
+    # Proceed when desktop/android succeed even if iOS was skipped, failed,
+    # or cancelled (queued macos runner / continue-on-error).
     if: |
       always() &&
       needs.prepare-release.result == 'success' &&
       needs.publish-tauri.result == 'success' &&
       needs.publish-android.result == 'success' &&
-      (needs.publish-ios.result == 'success' || needs.publish-ios.result == 'failure' || needs.publish-ios.result == 'skipped')
+      (needs.publish-ios.result == 'success' || needs.publish-ios.result == 'failure' || needs.publish-ios.result == 'skipped' || needs.publish-ios.result == 'cancelled')
     runs-on: ubuntu-latest
     permissions:
       contents: read
