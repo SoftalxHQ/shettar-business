@@ -1,5 +1,11 @@
 # Shettar Business release notes
 
+## 0.1.75
+
+### Highlights
+
+- Dependency audit: `dompurify` 3.5.2, `parse5` 8.1.1, `semver` 7.8.6
+
 ## 0.1.74
 
 ### Highlights
