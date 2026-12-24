@@ -1,5 +1,11 @@
 # Shettar Business release notes
 
+## 0.1.78
+
+### Highlights
+
+- Desktop release is one matrix again: ARM Mac, Intel Mac (`macos-15-intel`), Windows, and Linux must all succeed before Rails registration
+
 ## 0.1.77
 
 ### Highlights
