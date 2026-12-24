@@ -199,10 +199,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - platform: "macos-latest" # for Arm based macs (M1 and above)
+          - platform: "macos-latest" # Apple Silicon (M1 and above)
             args: "--target aarch64-apple-darwin"
-          - platform: "macos-latest" # for Intel based macs
-            args: "--target x86_64-apple-darwin"
           - platform: "ubuntu-22.04"
             args: ""
           - platform: "windows-latest"
@@ -275,6 +273,66 @@ jobs:
           releaseDraft: false
           prerelease: ${{ needs.prepare-release.outputs.prerelease }}
           args: ${{ matrix.args }}
+
+  # Hotels still on Intel Macs need this .dmg.
+  # macos-latest is Apple Silicon; --target x86_64 only cross-compiles.
+  # Use the Intel host label (macos-15-intel; macos-26-intel is the newer Intel pool).
+  # Do not let this job block Android / ARM / Rails register.
+  publish-tauri-macos-intel:
+    name: publish-tauri (macos Intel)
+    needs: prepare-release
+    continue-on-error: true
+    permissions:
+      contents: write
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: setup node
+        uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+
+      - name: install pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: install Rust
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.88.0"
+          targets: x86_64-apple-darwin
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: './src-tauri -> target'
+
+      - name: install frontend dependencies
+        run: pnpm install
+
+      - name: Configure updater endpoint for environment
+        env:
+          NEXT_PUBLIC_APP_ENV: ${{ needs.prepare-release.outputs.app_env }}
+          NEXT_PUBLIC_API_URL: ${{ needs.prepare-release.outputs.api_url }}
+          NEXT_PUBLIC_WEB_URL: ${{ needs.prepare-release.outputs.web_url }}
+        run: pnpm configure:updater
+
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NEXT_PUBLIC_API_URL: ${{ needs.prepare-release.outputs.api_url }}
+          NEXT_PUBLIC_WEB_URL: ${{ needs.prepare-release.outputs.web_url }}
+          NEXT_PUBLIC_APP_ENV: ${{ needs.prepare-release.outputs.app_env }}
+          NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY: ${{ needs.prepare-release.outputs.paystack_public_key }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          tagName: ${{ needs.prepare-release.outputs.tag_name }}
+          releaseName: ${{ needs.prepare-release.outputs.release_name }}
+          releaseBody: "See release notes."
+          releaseDraft: false
+          prerelease: ${{ needs.prepare-release.outputs.prerelease }}
+          args: "--target x86_64-apple-darwin"
 
   publish-android:
     name: Build Android APK
@@ -628,8 +686,9 @@ jobs:
   register-release:
     name: Register release with Rails API
     needs: [prepare-release, publish-tauri, publish-android, publish-ios]
-    # Proceed when desktop/android succeed even if iOS was skipped, failed,
-    # or cancelled (queued macos runner / continue-on-error).
+    # Do not wait on Intel Mac: GitHub often queues that job for hours. Re-run
+    # "Register desktop release" after the Intel .dmg lands to add x64 URLs.
+    # iOS may be skipped/failed/cancelled (no macos runner / missing secrets).
     if: |
       always() &&
       needs.prepare-release.result == 'success' &&
