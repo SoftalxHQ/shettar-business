@@ -1,5 +1,11 @@
 # Shettar Business release notes
 
+## 0.1.77
+
+### Highlights
+
+- Intel Mac builds run on `macos-15-intel` (not `macos-latest`) and no longer block Android/ARM/Rails registration
+
 ## 0.1.76
 
 ### Highlights
