@@ -89,6 +89,13 @@ function formatNaira(value: number) {
   return `₦${Number(value).toLocaleString()}`
 }
 
+function stayNights(startDate: string, endDate: string) {
+  const start = new Date(`${startDate}T00:00:00`)
+  const end = new Date(`${endDate}T00:00:00`)
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return 1
+  return Math.max(1, Math.round((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24)))
+}
+
 export function RoomSwitchTile({
   room,
   disabled,
@@ -257,7 +264,14 @@ export function RoomInventoryPanel({
   }
 
   const walkInSwitch = switchGuest?.bookingSource === "walk_in"
-  const walkInUpgrade = walkInSwitch && Number(viewType.price ?? 0) > switchGuest.price
+  const walkInUpgrade = Boolean(walkInSwitch && switchGuest && Number(viewType.price ?? 0) > switchGuest.price)
+  const nights = stayNights(startDate, endDate)
+  const localBalanceDue =
+    switchGuest && destRoom
+      ? nights * Math.max(0, Number(viewType.price ?? 0) - switchGuest.price)
+      : 0
+  const balanceDue = preview ? Number(preview.balance_due) : localBalanceDue
+  const displayNights = preview?.nights ?? nights
 
   const finishSwitch = () => {
     resetSwitch()
@@ -415,29 +429,31 @@ export function RoomInventoryPanel({
             </button>
           </div>
 
-          {preview && (
+          {(preview || walkInSwitch) && (
             <p className="text-sm text-slate-700">
-              {preview.nights} night{preview.nights === 1 ? "" : "s"}
-              {preview.balance_due > 0
-                ? ` · collect ${formatNaira(preview.balance_due)} at the desk`
-                : " · no extra charge"}
-              {preview.guest_email ? (
+              {displayNights} night{displayNights === 1 ? "" : "s"}
+              {balanceDue > 0 ? (
+                <>
+                  {" · Collect "}
+                  <span className="font-bold tabular-nums text-slate-900">{formatNaira(balanceDue)}</span>
+                  {" at the desk"}
+                </>
+              ) : (
+                " · no extra charge"
+              )}
+              {preview?.guest_email ? (
                 <span className="block text-xs text-slate-500 mt-0.5">
                   Code sent to {preview.guest_email}
+                </span>
+              ) : walkInSwitch ? (
+                <span className="block text-xs text-slate-500 mt-0.5">
+                  The guest is notified by email if one is on file.
                 </span>
               ) : null}
             </p>
           )}
 
-          {walkInSwitch && !preview && (
-            <p className="text-sm text-slate-700">
-              {walkInUpgrade
-                ? "Collect the rate difference at the desk, then switch. The guest is notified by email if one is on file."
-                : "Switch now at the desk. The guest is notified by email if one is on file."}
-            </p>
-          )}
-
-          {((preview && preview.balance_due > 0) || walkInUpgrade) && (
+          {balanceDue > 0 && (
             <div className="flex gap-1.5">
               {(["cash", "pos", "transfer"] as const).map((method) => (
                 <button

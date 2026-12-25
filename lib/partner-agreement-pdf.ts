@@ -56,7 +56,7 @@ function buildAgreementHtml(input: PartnerAgreementPdfInput, logoUrl: string): s
   const commissionLabel =
     input.commissionRate != null && !Number.isNaN(Number(input.commissionRate))
       ? `${Number(input.commissionRate)}%`
-      : "[X%]"
+      : "10%"
   const collectsOnBooking = input.commissionCollectionMode === "on_booking"
   const commissionMethodLabel = collectsOnBooking ? "On booking" : "On withdrawal"
   const commissionBasis = collectsOnBooking

@@ -1,5 +1,12 @@
 # Shettar Business release notes
 
+## 0.1.79
+
+### Highlights
+
+- Room switch confirm card shows the upgrade balance in bold naira
+- Partner agreement default platform commission is 10%
+
 ## 0.1.78
 
 ### Highlights

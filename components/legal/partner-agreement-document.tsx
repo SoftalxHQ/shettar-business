@@ -100,7 +100,7 @@ export const PartnerAgreementDocument = forwardRef<HTMLElement, PartnerAgreement
   const commissionLabel =
     commissionRate != null && !Number.isNaN(Number(commissionRate))
       ? `${Number(commissionRate)}%`
-      : "[X%]"
+      : "10%"
   const collectsOnBooking = commissionCollectionMode === "on_booking"
   const commissionMethodLabel = collectsOnBooking ? "On booking" : "On withdrawal"
   const commissionBasis = collectsOnBooking
