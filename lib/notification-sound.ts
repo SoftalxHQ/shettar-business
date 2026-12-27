@@ -4,6 +4,14 @@ let soundEnabled = true;
 const listeners = new Set<() => void>();
 let sharedCtx: AudioContext | null = null;
 let unlockBound = false;
+let silentAudio: HTMLAudioElement | null = null;
+let chimeAudio: HTMLAudioElement | null = null;
+let lastPlayedAt = 0;
+const TONE_COOLDOWN_MS = 800;
+
+// Minimal valid WAV (1 silent sample) — unlock only, never the audible chime.
+const SILENT_WAV =
+  "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
 
 type AudioContextState = AudioContext["state"] | "interrupted";
 
@@ -61,11 +69,84 @@ function playToneOnContext(ctx: AudioContext) {
   playNote(1174.66, now + 0.2, 0.28);
 }
 
-/** Resume Web Audio after a user gesture (needed in Tauri / strict autoplay). */
+function notificationBeepDataUri(): string {
+  const sampleRate = 22050;
+  const duration = 0.45;
+  const n = Math.floor(sampleRate * duration);
+  const bytes = new Uint8Array(44 + n * 2);
+  const view = new DataView(bytes.buffer);
+  const writeStr = (offset: number, s: string) => {
+    for (let i = 0; i < s.length; i += 1) view.setUint8(offset + i, s.charCodeAt(i));
+  };
+  writeStr(0, "RIFF");
+  view.setUint32(4, 36 + n * 2, true);
+  writeStr(8, "WAVE");
+  writeStr(12, "fmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  writeStr(36, "data");
+  view.setUint32(40, n * 2, true);
+  for (let i = 0; i < n; i += 1) {
+    const t = i / sampleRate;
+    const freq = t < 0.18 ? 880 : 1174.66;
+    const env = t < 0.18 ? 1 - t / 0.18 : Math.max(0, 1 - (t - 0.18) / 0.27);
+    const sample = Math.max(-1, Math.min(1, Math.sin(2 * Math.PI * freq * t) * env * 0.55));
+    view.setInt16(44 + i * 2, sample * 32767, true);
+  }
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 1) binary += String.fromCharCode(bytes[i]);
+  return `data:audio/wav;base64,${btoa(binary)}`;
+}
+
+function getChimeAudio(): HTMLAudioElement | null {
+  if (typeof Audio === "undefined") return null;
+  if (!chimeAudio) {
+    chimeAudio = new Audio(notificationBeepDataUri());
+    chimeAudio.preload = "auto";
+  }
+  return chimeAudio;
+}
+
+async function playChimeHtmlAudio(): Promise<boolean> {
+  const audio = getChimeAudio();
+  if (!audio) return false;
+  try {
+    audio.currentTime = 0;
+    audio.volume = 1;
+    await audio.play();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function unlockSilentHtmlAudio() {
+  if (typeof Audio === "undefined") return;
+  if (!silentAudio) {
+    silentAudio = new Audio(SILENT_WAV);
+    silentAudio.preload = "auto";
+  }
+  try {
+    silentAudio.volume = 0;
+    silentAudio.currentTime = 0;
+    await silentAudio.play();
+    silentAudio.pause();
+    silentAudio.currentTime = 0;
+  } catch {
+    /* still waiting for a user gesture */
+  }
+}
+
+/** Resume Web Audio after a user gesture (needed in Tauri / strict autoplay). Never plays the chime. */
 export function unlockNotificationAudio() {
   const ctx = getAudioContext();
-  if (!ctx) return;
-  void resumeContext(ctx);
+  if (ctx) void resumeContext(ctx);
+  void unlockSilentHtmlAudio();
 }
 
 /** Keep audio unlock armed for the whole dashboard session (cable alerts arrive later). */
@@ -95,26 +176,26 @@ export function subscribeNotificationSoundEnabled(listener: () => void) {
   return () => listeners.delete(listener);
 }
 
-let lastPlayedAt = 0;
-const TONE_COOLDOWN_MS = 800;
-
 /** Play a short two-tone chime (audible on busy kitchen floors). */
 export async function playNotificationTone() {
   if (!soundEnabled) return;
   const nowMs = Date.now();
   if (nowMs - lastPlayedAt < TONE_COOLDOWN_MS) return;
-  lastPlayedAt = nowMs;
   armNotificationAudioUnlock();
 
   try {
-    // Prefer a warm shared context (works for ActionCable callbacks after a prior gesture).
     const shared = getAudioContext();
     if (shared && (await resumeContext(shared))) {
       playToneOnContext(shared);
+      lastPlayedAt = Date.now();
       return;
     }
 
-    // Fallback: fresh context (sticky user activation may allow this after any click).
+    if (await playChimeHtmlAudio()) {
+      lastPlayedAt = Date.now();
+      return;
+    }
+
     const AC = getAudioContextConstructor();
     if (!AC) return;
     const fresh = new AC();
@@ -123,6 +204,7 @@ export async function playNotificationTone() {
       return;
     }
     playToneOnContext(fresh);
+    lastPlayedAt = Date.now();
     window.setTimeout(() => {
       void fresh.close();
     }, 700);

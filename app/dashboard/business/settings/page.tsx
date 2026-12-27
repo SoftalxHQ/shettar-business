@@ -641,6 +641,12 @@ export default function BusinessSettingsPage() {
                     <p className="text-[11px] text-slate-500">
                       Notifications and booking confirmations go here. The staff member who starts an action is copied when their email is different.
                     </p>
+                    {(user?.email || "").trim().toLowerCase() === (businessData.email ?? "").trim().toLowerCase() &&
+                      Boolean((businessData.email ?? "").trim()) && (
+                      <p className="text-[11px] font-medium text-amber-700">
+                        This is the same as your login email, so funding receipts land only in that inbox. Set a hotel address (for example reservations@…) and save to send To the hotel and CC you.
+                      </p>
+                    )}
                   </div>
 
                   <div className="space-y-1.5">

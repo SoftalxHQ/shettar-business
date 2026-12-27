@@ -3,6 +3,8 @@ import type { User } from "@/lib/mock-auth";
 export const NOTIFICATION_CATEGORY_RESTAURANT = "restaurant_orders";
 export const NOTIFICATION_CATEGORY_BOOKINGS = "bookings";
 export const NOTIFICATION_CATEGORY_SUBSCRIPTION = "subscription";
+export const NOTIFICATION_CATEGORY_ADS = "ads";
+export const NOTIFICATION_CATEGORY_AI_POINTS = "ai_points";
 
 export function canReceiveRestaurantNotifications(user: User | null): boolean {
   if (!user) return false;
@@ -27,6 +29,19 @@ export function canReceiveSubscriptionNotifications(user: User | null): boolean 
   return !!(s?.view || s?.manage || b?.create || r?.create_orders);
 }
 
+export function canReceiveAdsNotifications(user: User | null): boolean {
+  if (!user) return false;
+  if (user.role === "admin" || user.role === "manager") return true;
+  return !!user.permissions?.ads?.manage;
+}
+
+export function canReceiveAiPointsNotifications(user: User | null): boolean {
+  if (!user) return false;
+  if (user.role === "admin" || user.role === "manager") return true;
+  const a = user.permissions?.ai_analyzer;
+  return !!(a?.view || a?.run);
+}
+
 export function canReceiveNotificationCategory(
   user: User | null,
   category: string | undefined
@@ -42,6 +57,12 @@ export function canReceiveNotificationCategory(
   }
   if (category === NOTIFICATION_CATEGORY_SUBSCRIPTION) {
     return canReceiveSubscriptionNotifications(user);
+  }
+  if (category === NOTIFICATION_CATEGORY_ADS) {
+    return canReceiveAdsNotifications(user);
+  }
+  if (category === NOTIFICATION_CATEGORY_AI_POINTS) {
+    return canReceiveAiPointsNotifications(user);
   }
   return false;
 }
