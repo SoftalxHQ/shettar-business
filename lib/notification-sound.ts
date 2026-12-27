@@ -95,9 +95,15 @@ export function subscribeNotificationSoundEnabled(listener: () => void) {
   return () => listeners.delete(listener);
 }
 
+let lastPlayedAt = 0;
+const TONE_COOLDOWN_MS = 800;
+
 /** Play a short two-tone chime (audible on busy kitchen floors). */
 export async function playNotificationTone() {
   if (!soundEnabled) return;
+  const nowMs = Date.now();
+  if (nowMs - lastPlayedAt < TONE_COOLDOWN_MS) return;
+  lastPlayedAt = nowMs;
   armNotificationAudioUnlock();
 
   try {

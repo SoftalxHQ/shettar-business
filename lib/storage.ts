@@ -3,6 +3,7 @@
 
 import { clearBusinessLogoCache } from "@/lib/business-logo-cache"
 import { clearMenuImageCache } from "@/lib/menu-image-cache"
+import { invalidateUserBusinessShow } from "@/lib/fetch-user-business"
 
 const BUSINESS_ID_KEY = "shettar_business_id"
 const BUSINESS_NAME_KEY = "shettar_business_name"
@@ -96,6 +97,7 @@ export function logout(): void {
   clearUserData()
   clearBusinessLogoCache()
   clearMenuImageCache()
+  invalidateUserBusinessShow()
   // Note: business ID is intentionally NOT cleared
 }
 
@@ -107,6 +109,7 @@ export function changeBusiness(): void {
   clearStoredBusinessName()
   clearBusinessLogoCache()
   clearMenuImageCache()
+  invalidateUserBusinessShow()
 }
 
 // Check if this is first time login (no business ID stored)

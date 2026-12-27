@@ -88,17 +88,10 @@ function openSupportChannel(
     unsubscribe: () => {
       closed = true;
       if (reconnectTimer) window.clearTimeout(reconnectTimer);
-      if (ws) {
-        try {
-          ws.send(JSON.stringify({ command: "unsubscribe", identifier }));
-        } catch {
-          /* socket may already be closed */
-        }
-        try {
-          ws.close();
-        } catch {
-          /* ignore */
-        }
+      try {
+        ws?.close();
+      } catch {
+        /* ignore */
       }
       ws = null;
     },
@@ -116,10 +109,51 @@ export function subscribeSupportTicket(
   return openSupportChannel({ channel: "SupportChannel", ticket_id: ticketId }, onEvent);
 }
 
+const USER_FEED_TEARDOWN_MS = 750;
+const userFeedHandlers = new Set<EventHandler>();
+let userFeedSubscription: SupportTicketSubscription | null = null;
+let userFeedTeardown: number | null = null;
+
+function dispatchUserFeed(event: SupportCableEvent) {
+  userFeedHandlers.forEach((handler) => {
+    try {
+      handler(event);
+    } catch {
+      /* ignore subscriber errors */
+    }
+  });
+}
+
+function ensureUserFeed() {
+  if (userFeedSubscription) return;
+  userFeedSubscription = openSupportChannel({ channel: "SupportChannel" }, dispatchUserFeed);
+}
+
+function releaseUserFeed() {
+  if (userFeedHandlers.size > 0) return;
+  const sub = userFeedSubscription;
+  userFeedSubscription = null;
+  sub?.unsubscribe();
+}
+
 /** Dashboard-wide feed for the signed-in business user (badge / list stats). */
 export function subscribeSupportUserFeed(onEvent: EventHandler): SupportUserFeedSubscription {
-  const { unsubscribe } = openSupportChannel({ channel: "SupportChannel" }, onEvent);
-  return { unsubscribe };
+  if (userFeedTeardown != null) {
+    window.clearTimeout(userFeedTeardown);
+    userFeedTeardown = null;
+  }
+  userFeedHandlers.add(onEvent);
+  ensureUserFeed();
+  return {
+    unsubscribe: () => {
+      userFeedHandlers.delete(onEvent);
+      if (userFeedHandlers.size > 0) return;
+      userFeedTeardown = window.setTimeout(() => {
+        userFeedTeardown = null;
+        releaseUserFeed();
+      }, USER_FEED_TEARDOWN_MS);
+    },
+  };
 }
 
 const STATS_REFRESH_TYPES = new Set([

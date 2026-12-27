@@ -60,16 +60,35 @@ function businessHeaders(businessId: string) {
   }
 }
 
+const aiPointsInflight = new Map<string, Promise<AiPointsBalance>>()
+const aiPointsCache = new Map<string, { at: number; value: AiPointsBalance }>()
+const AI_POINTS_TTL_MS = 4_000
+
 export async function fetchAiPoints(businessId: string): Promise<AiPointsBalance> {
-  const res = await fetch(`${API_URL}/api/v1/user_businesses/${businessId}/ai_points`, {
-    headers: businessHeaders(businessId),
+  const cached = aiPointsCache.get(businessId)
+  if (cached && Date.now() - cached.at < AI_POINTS_TTL_MS) return cached.value
+
+  const pending = aiPointsInflight.get(businessId)
+  if (pending) return pending
+
+  const request = (async () => {
+    const res = await fetch(`${API_URL}/api/v1/user_businesses/${businessId}/ai_points`, {
+      headers: businessHeaders(businessId),
+    })
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}))
+      throw new Error(data.error || "Failed to load AI points")
+    }
+    const data = await res.json()
+    const balance = data.ai_points as AiPointsBalance
+    aiPointsCache.set(businessId, { at: Date.now(), value: balance })
+    return balance
+  })().finally(() => {
+    aiPointsInflight.delete(businessId)
   })
-  if (!res.ok) {
-    const data = await res.json().catch(() => ({}))
-    throw new Error(data.error || "Failed to load AI points")
-  }
-  const data = await res.json()
-  return data.ai_points as AiPointsBalance
+
+  aiPointsInflight.set(businessId, request)
+  return request
 }
 
 export async function initializeAiPointsTopup(businessId: string, points: number) {

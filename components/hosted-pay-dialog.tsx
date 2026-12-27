@@ -16,6 +16,7 @@ import {
   paymentQrSvg,
   type HostedCheckoutInit,
 } from "@/lib/subscription-checkout"
+import { unlockNotificationAudio } from "@/lib/notification-sound"
 
 type HostedPayDialogProps = {
   open: boolean
@@ -55,6 +56,10 @@ export function HostedPayDialog({
   }, [checkout])
   const qrSvg = useMemo(() => (paymentUrl ? paymentQrSvg(paymentUrl) : ""), [paymentUrl])
   const [now, setNow] = useState(() => Date.now())
+
+  useEffect(() => {
+    if (open) unlockNotificationAudio()
+  }, [open])
 
   useEffect(() => {
     if (!open || !checkout?.expires_at) return
@@ -148,7 +153,7 @@ export function HostedPayDialog({
           </Button>
         </div>
 
-        <Button type="button" className="w-full bg-indigo-600 hover:bg-indigo-700" onClick={onPayHere} disabled={payingHere || !checkout}>
+        <Button type="button" className="w-full bg-indigo-600 hover:bg-indigo-700" onClick={() => { unlockNotificationAudio(); onPayHere() }} disabled={payingHere || !checkout}>
           {payingHere ? (
             <LoadingSpinner size={16} className="text-white" />
           ) : (

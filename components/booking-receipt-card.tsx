@@ -165,7 +165,7 @@ export function BookingReceiptCard({
             </p>
             <p className="text-sm font-bold text-slate-900">{formatDate(reservation.start_date)}</p>
             <p className="text-xs font-bold text-indigo-600">
-              {formatTime(business.check_in, "2:00 PM")}
+              {formatTime(business.check_in, "12:00 PM")}
             </p>
           </div>
           <div className="flex flex-col items-center gap-1 rounded-xl bg-indigo-50 px-3 py-2">
@@ -180,7 +180,7 @@ export function BookingReceiptCard({
             </p>
             <p className="text-sm font-bold text-slate-900">{formatDate(reservation.end_date)}</p>
             <p className="text-xs font-bold text-indigo-600">
-              {formatTime(business.check_out, "11:00 AM")}
+              {formatTime(business.check_out, "11:30 AM")}
             </p>
           </div>
         </div>

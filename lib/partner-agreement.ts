@@ -1,4 +1,5 @@
 import { getAuthToken } from "@/lib/storage"
+import { fetchUserBusinessShow } from "@/lib/fetch-user-business"
 
 const API_URL = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000").replace(/\/$/, "")
 
@@ -38,14 +39,7 @@ function authHeaders(): HeadersInit {
 export async function fetchBusinessPartnerAgreement(
   businessId: string | number
 ): Promise<BusinessWithPartnerAgreement> {
-  const res = await fetch(`${API_URL}/api/v1/user_businesses/${businessId}`, {
-    headers: authHeaders(),
-  })
-  const data = await res.json().catch(() => ({}))
-  if (!res.ok) {
-    throw new Error(data?.error || data?.message || "Failed to load business")
-  }
-  return (data.business || data) as BusinessWithPartnerAgreement
+  return (await fetchUserBusinessShow(String(businessId))) as BusinessWithPartnerAgreement
 }
 
 export async function acceptPartnerAgreement(

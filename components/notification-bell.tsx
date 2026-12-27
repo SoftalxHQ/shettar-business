@@ -17,6 +17,7 @@ import {
   fetchStaffNotifications,
   markNotificationRead,
   markNotificationsRead,
+  STAFF_NOTIFICATIONS_REFRESH_EVENT,
   subscribeUserNotifications,
   type StaffNotification,
   type StaffNotificationCablePayload,
@@ -31,6 +32,7 @@ import { toast } from "sonner";
 import { useAuth } from "@/lib/auth-context";
 import {
   canReceiveNotificationCategory,
+  countUnreadForUser,
   filterNotificationsForUser,
 } from "@/lib/notification-access";
 import { cn } from "@/lib/utils";
@@ -54,8 +56,9 @@ export function NotificationBell({
     if (!bid) return;
     try {
       const data = await fetchStaffNotifications(bid);
-      setNotifications(filterNotificationsForUser(userRef.current, data.notifications).slice(0, 8));
-      setUnreadCount(data.unread_count);
+      const visible = filterNotificationsForUser(userRef.current, data.notifications);
+      setNotifications(visible.slice(0, 8));
+      setUnreadCount(Math.max(countUnreadForUser(userRef.current, data.notifications), data.unread_count ?? 0));
     } catch {
       /* silent on poll failure */
     }
@@ -63,6 +66,14 @@ export function NotificationBell({
 
   useEffect(() => {
     load();
+  }, [load]);
+
+  useEffect(() => {
+    const onRefresh = () => {
+      void load();
+    };
+    window.addEventListener(STAFF_NOTIFICATIONS_REFRESH_EVENT, onRefresh);
+    return () => window.removeEventListener(STAFF_NOTIFICATIONS_REFRESH_EVENT, onRefresh);
   }, [load]);
 
   useEffect(() => {
@@ -81,7 +92,23 @@ export function NotificationBell({
       }
       if (isNotificationSoundEnabled()) void playNotificationTone();
       if (!isSelfAction) void nativeNotify(title, body);
-      load();
+
+      if (!msg.read) {
+        setUnreadCount((count) => count + 1);
+      }
+      if (typeof msg.id === "number") {
+        const incoming: StaffNotification = {
+          id: msg.id,
+          category: msg.category || "bookings",
+          title: msg.title,
+          message: msg.message || "",
+          read: Boolean(msg.read),
+          created_at: msg.created_at || new Date().toISOString(),
+          metadata: msg.metadata,
+        };
+        setNotifications((prev) => [incoming, ...prev.filter((n) => n.id !== incoming.id)].slice(0, 8));
+      }
+      void load();
     };
 
     return subscribeUserNotifications(onNotification);

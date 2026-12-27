@@ -12,6 +12,8 @@ import { Label } from "@/components/ui/label"
 import { HostedPayDialog } from "@/components/hosted-pay-dialog"
 import { ArrowLeft, CreditCard, Sparkles, Wallet } from "lucide-react"
 import { toast } from "sonner"
+import { playNotificationTone } from "@/lib/notification-sound"
+import { requestStaffNotificationsRefresh } from "@/lib/notifications-api"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import {
   fetchAiPoints,
@@ -72,6 +74,8 @@ export default function BuyAiPointsPage() {
       if (appliedRef.current) return
       appliedRef.current = true
       toast.success(message || "AI points credited")
+      void playNotificationTone()
+      requestStaffNotificationsRefresh()
       router.push("/dashboard/finance")
     },
     [router]

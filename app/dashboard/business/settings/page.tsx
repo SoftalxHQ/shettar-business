@@ -48,6 +48,7 @@ interface BusinessData {
   lga: string
   city: string
   zip_code: string
+  email: string
   check_in: string
   check_out: string
   business_unique_id: string
@@ -140,6 +141,7 @@ function normalizeBusinessData(data: Record<string, unknown>): BusinessData {
     lga: asString(data.lga),
     city: asString(data.city),
     zip_code: asString(data.zip_code),
+    email: asString(data.email),
     check_in: asString(data.check_in),
     check_out: asString(data.check_out),
     latitude: data.latitude == null ? undefined : asString(data.latitude),
@@ -335,6 +337,11 @@ export default function BusinessSettingsPage() {
 
       if (businessData) {
         if (editDetails) {
+          if (!(businessData.email ?? "").trim()) {
+            toast.error("Business email is required")
+            setIsSaving(false)
+            return
+          }
           formData.append("business[name]", businessData.name)
           formData.append("business[description]", businessData.description)
           formData.append("business[address]", businessData.address)
@@ -343,6 +350,7 @@ export default function BusinessSettingsPage() {
           formData.append("business[lga]", businessData.lga || "")
           formData.append("business[city]", businessData.city)
           formData.append("business[zip_code]", businessData.zip_code || "")
+          formData.append("business[email]", (businessData.email ?? "").trim())
           formData.append("business[check_in]", businessData.check_in)
           formData.append("business[check_out]", businessData.check_out)
           if (businessData.latitude) formData.append("business[latitude]", businessData.latitude)
@@ -359,7 +367,7 @@ export default function BusinessSettingsPage() {
           formData.append("business[restaurant_enabled]", String(!!businessData.restaurant_enabled))
           formData.append(
             "business[commission_collection_mode]",
-            businessData.commission_collection_mode || "on_withdrawal"
+            businessData.commission_collection_mode || "on_booking"
           )
         }
 
@@ -620,6 +628,22 @@ export default function BusinessSettingsPage() {
                   </div>
 
                   <div className="space-y-1.5">
+                    <Label htmlFor="email" className="text-xs text-slate-600">Business email *</Label>
+                    <Input
+                      id="email"
+                      type="email"
+                      value={businessData.email ?? ""}
+                      onChange={(e) => setBusinessData({ ...businessData, email: e.target.value })}
+                      required
+                      placeholder="reservations@hotel.com"
+                      className="h-9 rounded-lg border-slate-200"
+                    />
+                    <p className="text-[11px] text-slate-500">
+                      Notifications and booking confirmations go here. The staff member who starts an action is copied when their email is different.
+                    </p>
+                  </div>
+
+                  <div className="space-y-1.5">
                     <Label htmlFor="description" className="text-xs text-slate-600">Description *</Label>
                     <Textarea
                       id="description"
@@ -653,7 +677,7 @@ export default function BusinessSettingsPage() {
                       type="radio"
                       name="commission_collection_mode"
                       className="mt-1"
-                      checked={(businessData.commission_collection_mode || "on_withdrawal") === "on_withdrawal"}
+                      checked={businessData.commission_collection_mode === "on_withdrawal"}
                       onChange={() =>
                         setBusinessData({ ...businessData, commission_collection_mode: "on_withdrawal" })
                       }
@@ -670,7 +694,7 @@ export default function BusinessSettingsPage() {
                       type="radio"
                       name="commission_collection_mode"
                       className="mt-1"
-                      checked={businessData.commission_collection_mode === "on_booking"}
+                      checked={(businessData.commission_collection_mode || "on_booking") === "on_booking"}
                       onChange={() =>
                         setBusinessData({ ...businessData, commission_collection_mode: "on_booking" })
                       }
@@ -993,7 +1017,7 @@ export default function BusinessSettingsPage() {
                     <Label htmlFor="zip_code" className="text-xs text-slate-600">ZIP Code *</Label>
                     <Input
                       id="zip_code"
-                      value={businessData.zip_code}
+                      value={businessData.zip_code ?? ""}
                       onChange={(e) => setBusinessData({ ...businessData, zip_code: e.target.value })}
                       required
                       placeholder="12345"
@@ -1074,7 +1098,7 @@ export default function BusinessSettingsPage() {
                       <Input
                         id="check_in"
                         type="time"
-                        value={businessData.check_in}
+                        value={businessData.check_in ?? ""}
                         onChange={(e) => setBusinessData({ ...businessData, check_in: e.target.value })}
                         required
                         className="h-9 rounded-lg border-slate-200"
@@ -1085,7 +1109,7 @@ export default function BusinessSettingsPage() {
                       <Input
                         id="check_out"
                         type="time"
-                        value={businessData.check_out}
+                        value={businessData.check_out ?? ""}
                         onChange={(e) => setBusinessData({ ...businessData, check_out: e.target.value })}
                         required
                         className="h-9 rounded-lg border-slate-200"

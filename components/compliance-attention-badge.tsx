@@ -1,7 +1,6 @@
 "use client"
 
 import { useCallback, useEffect, useState } from "react"
-import { usePathname } from "next/navigation"
 import { useAppSelector } from "@/lib/store/hooks"
 import { selectBusinessId } from "@/lib/store/slices/authSlice"
 import { fetchBusinessPartnerAgreement, PARTNER_AGREEMENT_UPDATED_EVENT } from "@/lib/partner-agreement"
@@ -16,7 +15,6 @@ export function ComplianceAttentionBadge({
   className?: string
 }) {
   const businessId = useAppSelector(selectBusinessId)
-  const pathname = usePathname()
   const [needsAttention, setNeedsAttention] = useState(false)
 
   const refresh = useCallback(async () => {
@@ -40,7 +38,7 @@ export function ComplianceAttentionBadge({
 
   useEffect(() => {
     void refresh()
-  }, [refresh, pathname])
+  }, [refresh])
 
   useEffect(() => {
     const onUpdate = () => {

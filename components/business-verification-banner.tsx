@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useAuth } from "@/lib/auth-context";
 import { getAuthToken } from "@/lib/storage";
+import { fetchUserBusinessShow } from "@/lib/fetch-user-business";
 import {
   type BusinessVerification,
   type VerificationDisplayStatus,
@@ -41,15 +42,7 @@ export function BusinessVerificationBanner({
     }
 
     try {
-      const res = await fetch(`${API_URL}/api/v1/user_businesses/${businessId}`, {
-        headers: {
-          Authorization: `Bearer ${token}`,
-          "Content-Type": "application/json",
-          "X-Business-Id": businessId,
-        },
-      });
-      if (!res.ok) return;
-      const data = await res.json();
+      const data = await fetchUserBusinessShow(businessId);
       const v = parseBusinessVerification(data);
       setVerification(v);
       onStatusChange?.(v.verification_display_status);

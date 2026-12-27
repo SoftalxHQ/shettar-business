@@ -43,14 +43,41 @@ const PREFS_TTL_MS = 30_000;
 const prefsCache = new Map<string, { at: number; value: NotificationPreferences }>();
 const prefsInflight = new Map<string, Promise<NotificationPreferences>>();
 
+export const STAFF_NOTIFICATIONS_REFRESH_EVENT = "shettar:staff-notifications-refresh";
+
+const staffNotificationsInflight = new Map<
+  string,
+  Promise<{ notifications: StaffNotification[]; unread_count: number }>
+>();
+
+export function invalidateStaffNotificationsCache() {
+  staffNotificationsInflight.clear();
+}
+
+export function requestStaffNotificationsRefresh() {
+  invalidateStaffNotificationsCache();
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new Event(STAFF_NOTIFICATIONS_REFRESH_EVENT));
+}
+
 export async function fetchStaffNotifications(businessId: string) {
-  const res = await fetch(
-    `${API_URL}/api/v1/staff_notifications?business_id=${encodeURIComponent(businessId)}`,
-    { headers: headers(businessId) }
-  );
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.error || "Failed to load notifications");
-  return data as { notifications: StaffNotification[]; unread_count: number };
+  const pending = staffNotificationsInflight.get(businessId);
+  if (pending) return pending;
+
+  const request = (async () => {
+    const res = await fetch(
+      `${API_URL}/api/v1/staff_notifications?business_id=${encodeURIComponent(businessId)}`,
+      { headers: headers(businessId) }
+    );
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Failed to load notifications");
+    return data as { notifications: StaffNotification[]; unread_count: number };
+  })().finally(() => {
+    staffNotificationsInflight.delete(businessId);
+  });
+
+  staffNotificationsInflight.set(businessId, request);
+  return request;
 }
 
 export async function fetchUnreadCount(businessId: string) {
@@ -172,6 +199,7 @@ function shouldDeliver(payload: StaffNotificationCablePayload): boolean {
 
 function notifySubscribers(payload: StaffNotificationCablePayload) {
   if (!shouldDeliver(payload)) return;
+  invalidateStaffNotificationsCache();
   subscribers.forEach((handler) => {
     try {
       handler(payload);
@@ -186,12 +214,6 @@ function teardownSocket() {
   const ws = sharedSocket;
   sharedSocket = null;
   socketToken = null;
-  try {
-    const identifier = JSON.stringify({ channel: "UserNotificationsChannel" });
-    ws.send(JSON.stringify({ command: "unsubscribe", identifier }));
-  } catch {
-    /* */
-  }
   try {
     ws.close();
   } catch {

@@ -197,8 +197,8 @@ export function bookingReceiptToOps(
   const address = [business.address, business.city, business.state].filter(Boolean).join(", ")
   const email = reservation.client_email || reservation.other_email_address || ""
   const phone = reservation.client_phone || reservation.other_phone_number || ""
-  const checkInTime = formatTime(business.check_in, "2:00 PM")
-  const checkOutTime = formatTime(business.check_out, "11:00 AM")
+  const checkInTime = formatTime(business.check_in, "12:00 PM")
+  const checkOutTime = formatTime(business.check_out, "11:30 AM")
   const total =
     reservation.total_amount != null
       ? formatThermalMoney(reservation.total_amount)

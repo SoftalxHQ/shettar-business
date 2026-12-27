@@ -16,6 +16,8 @@ import { resumePaystackHostedCheckout } from "@/lib/paystack"
 import { subscribeBusinessSubscriptionChannel } from "@/lib/subscription-cable"
 import type { SubscriptionCheckoutInit } from "@/lib/subscription-checkout"
 import { toast } from "sonner"
+import { playNotificationTone } from "@/lib/notification-sound"
+import { requestStaffNotificationsRefresh } from "@/lib/notifications-api"
 import { format } from "date-fns"
 
 type PlanKey = "quarterly" | "biannual" | "annual"
@@ -130,6 +132,8 @@ export default function SubscriptionPage() {
     if (appliedPaymentRef.current === key) return
     appliedPaymentRef.current = key
     toast.success(referenceCode ? `Paid ${referenceCode}` : "Subscription payment received")
+    void playNotificationTone()
+    requestStaffNotificationsRefresh()
   }, [])
 
   useEffect(() => {

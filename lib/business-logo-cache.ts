@@ -1,3 +1,5 @@
+import { fetchUserBusinessShow } from "@/lib/fetch-user-business"
+
 /** In-memory session cache for business logos (keyed by businessId). */
 
 export type CachedBusinessLogo = {
@@ -213,24 +215,14 @@ type FetchLogoOptions = {
 /** Fetch logo_url for a business; dedupes concurrent requests. Updates the session cache. */
 export async function fetchAndCacheBusinessLogo({
   businessId,
-  token,
-  apiUrl,
 }: FetchLogoOptions): Promise<string | null> {
   const pending = inflightBusiness.get(businessId)
   if (pending) return pending
 
   const promise = (async () => {
     try {
-      const res = await fetch(`${apiUrl}/api/v1/user_businesses/${businessId}`, {
-        headers: {
-          Authorization: `Bearer ${token}`,
-          "Content-Type": "application/json",
-          "X-Business-Id": businessId,
-        },
-      })
-      if (!res.ok) return getCachedBusinessLogo(businessId)?.url ?? null
-      const data = await res.json()
-      const url = (data.logo_url || data.business?.logo_url) as string | undefined
+      const data = await fetchUserBusinessShow(businessId)
+      const url = (data.logo_url as string | undefined) || undefined
       if (!url) {
         clearBusinessLogoCache(businessId)
         return null

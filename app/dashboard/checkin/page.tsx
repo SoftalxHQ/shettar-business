@@ -49,8 +49,8 @@ export default function CheckInOutPage() {
   const [checkInNotes, setCheckInNotes] = useState("")
   const [checkOutNotes, setCheckOutNotes] = useState("")
   const [businessHours, setBusinessHours] = useState<{ check_in: string; check_out: string }>({
-    check_in: "14:00",
-    check_out: "11:00",
+    check_in: "12:00",
+    check_out: "11:30",
   })
 
   useEffect(() => {
@@ -83,8 +83,8 @@ export default function CheckInOutPage() {
         if (businessRes.ok) {
           const business = await businessRes.json()
           setBusinessHours({
-            check_in: business.check_in || "14:00",
-            check_out: business.check_out || "11:00",
+            check_in: business.check_in || "12:00",
+            check_out: business.check_out || "11:30",
           })
         }
       } catch {

@@ -12,6 +12,28 @@ interface SupportStats {
   unread?: number
 }
 
+let statsInflight: Promise<number> | null = null
+let statsCached: { at: number; unread: number } | null = null
+const STATS_TTL_MS = 4_000
+
+function fetchSupportUnread(force = false): Promise<number> {
+  if (!force && statsCached && Date.now() - statsCached.at < STATS_TTL_MS) {
+    return Promise.resolve(statsCached.unread)
+  }
+  if (statsInflight) return statsInflight
+  statsInflight = api
+    .getBusinessData<SupportStats>("/api/v1/support_tickets/stats")
+    .then((stats) => {
+      const unread = stats.unread ?? 0
+      statsCached = { at: Date.now(), unread }
+      return unread
+    })
+    .finally(() => {
+      statsInflight = null
+    })
+  return statsInflight
+}
+
 /** Unread support-message count pill for the sidebar Support nav item. */
 export function SupportUnreadBadge() {
   const [unread, setUnread] = useState(0)
@@ -20,10 +42,10 @@ export function SupportUnreadBadge() {
   useEffect(() => {
     let cancelled = false
 
-    const fetchUnread = async () => {
+    const fetchUnread = async (force = false) => {
       try {
-        const stats = await api.getBusinessData<SupportStats>("/api/v1/support_tickets/stats")
-        if (!cancelled) setUnread(stats.unread ?? 0)
+        const next = await fetchSupportUnread(force)
+        if (!cancelled) setUnread(next)
       } catch {
         /* keep the previous count on transient failures */
       }
@@ -32,7 +54,7 @@ export function SupportUnreadBadge() {
     const scheduleFetch = () => {
       if (debounceRef.current) clearTimeout(debounceRef.current)
       debounceRef.current = setTimeout(() => {
-        void fetchUnread()
+        void fetchUnread(true)
       }, 300)
     }
 
