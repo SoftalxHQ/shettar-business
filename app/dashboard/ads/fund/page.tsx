@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect, useMemo } from "react"
+import { useState, useEffect, useMemo, useCallback, useRef } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useAppSelector } from "@/lib/store/hooks"
@@ -9,11 +9,20 @@ import { DashboardLayout } from "@/components/dashboard-layout"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { HostedPayDialog } from "@/components/hosted-pay-dialog"
 import { ArrowLeft, CreditCard, Wallet } from "lucide-react"
 import { toast } from "sonner"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
-import { fetchAdAccount, initializeAdsTopup, transferToAdsWallet, verifyAdsTopup } from "@/lib/ads-api"
-import { calculatePaystackCardFee, openPaystackCardCheckout, type PaystackInitResponse } from "@/lib/paystack"
+import {
+  fetchAdAccount,
+  initializeAdsTopup,
+  transferToAdsWallet,
+  verifyAdsTopup,
+  type AdAccount,
+} from "@/lib/ads-api"
+import { useAdAnalyticsCable } from "@/lib/hooks/useAdAnalyticsCable"
+import { calculatePaystackCardFee, resumePaystackHostedCheckout } from "@/lib/paystack"
+import type { HostedCheckoutInit } from "@/lib/subscription-checkout"
 
 const QUICK_AMOUNTS = [1000, 5000, 10000, 25000]
 const MIN_TOPUP = 100
@@ -28,7 +37,11 @@ export default function AdsFundPage() {
   const [showTransferConfirm, setShowTransferConfirm] = useState(false)
   const [isOtpStep, setIsOtpStep] = useState(false)
   const [otp, setOtp] = useState("")
-  const [account, setAccount] = useState<{ ads_balance: number; withdrawable_balance: number } | null>(null)
+  const [account, setAccount] = useState<AdAccount | null>(null)
+  const [checkout, setCheckout] = useState<HostedCheckoutInit | null>(null)
+  const [payingHere, setPayingHere] = useState(false)
+  const appliedRef = useRef(false)
+  const baselineBalanceRef = useRef(0)
 
   const canManage = user?.role === "admin" || user?.permissions?.ads?.manage
 
@@ -42,6 +55,60 @@ export default function AdsFundPage() {
     if (!businessId) return
     fetchAdAccount(businessId).then(setAccount).catch(() => {})
   }, [businessId])
+
+  const markFunded = useCallback(
+    (next: AdAccount, message?: string) => {
+      setAccount(next)
+      setCheckout(null)
+      setPayingHere(false)
+      setCardLoading(false)
+      setAmount("")
+      if (appliedRef.current) return
+      appliedRef.current = true
+      toast.success(message || "Ads wallet funded successfully")
+      router.push("/dashboard/ads")
+    },
+    [router]
+  )
+
+  const fundedEnough = useCallback(
+    (adsBalance: number, target: number) => adsBalance + 0.009 >= baselineBalanceRef.current + target,
+    []
+  )
+
+  useAdAnalyticsCable(businessId, true, (data) => {
+    setAccount((prev) =>
+      prev
+        ? { ...prev, ads_balance: data.ads_balance, lifetime_spend: data.lifetime_spend }
+        : prev
+    )
+  })
+
+  useEffect(() => {
+    if (!checkout || !businessId) return
+    const tick = async () => {
+      try {
+        const next = await fetchAdAccount(businessId)
+        setAccount(next)
+        if (fundedEnough(next.ads_balance, checkout.target_amount)) {
+          markFunded(next)
+        }
+      } catch {
+        /* keep waiting */
+      }
+    }
+    const id = window.setInterval(() => {
+      void tick()
+    }, 6000)
+    return () => window.clearInterval(id)
+  }, [checkout, businessId, markFunded, fundedEnough])
+
+  useEffect(() => {
+    if (!checkout || !account) return
+    if (fundedEnough(account.ads_balance, checkout.target_amount)) {
+      markFunded(account)
+    }
+  }, [account, checkout, fundedEnough, markFunded])
 
   if (!canManage) {
     return (
@@ -120,13 +187,10 @@ export default function AdsFundPage() {
     setCardLoading(true)
     try {
       const result = await verifyAdsTopup(businessId, reference)
-      setAccount((prev) => ({ ...prev!, ...result.ad_account }))
-      toast.success(result.message || "Ads wallet funded successfully")
-      setAmount("")
-      router.push("/dashboard/ads")
+      markFunded(result.ad_account, result.message)
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Payment verification failed")
-    } finally {
+      setPayingHere(false)
       setCardLoading(false)
     }
   }
@@ -144,18 +208,34 @@ export default function AdsFundPage() {
 
     setCardLoading(true)
     try {
-      const init = (await initializeAdsTopup(businessId, numericAmount, "card")) as PaystackInitResponse
+      const init = (await initializeAdsTopup(businessId, numericAmount, "card")) as HostedCheckoutInit
+      if (!init.authorization_url) {
+        throw new Error("Paystack checkout URL is missing")
+      }
+      appliedRef.current = false
+      baselineBalanceRef.current = account?.ads_balance ?? 0
+      setCheckout(init)
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Failed to start payment")
+    } finally {
+      setCardLoading(false)
+    }
+  }
 
-      openPaystackCardCheckout(init, {
-        email: user.email,
-        onClose: () => setCardLoading(false),
+  const payOnThisComputer = () => {
+    if (!checkout) return
+    try {
+      setPayingHere(true)
+      resumePaystackHostedCheckout(checkout, {
+        email: user?.email || checkout.email,
+        onClose: () => setPayingHere(false),
         onSuccess: async (reference) => {
           await verifyPayment(reference)
         },
       })
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Failed to start payment")
-      setCardLoading(false)
+      toast.error(e instanceof Error ? e.message : "Payment failed")
+      setPayingHere(false)
     }
   }
 
@@ -297,7 +377,7 @@ export default function AdsFundPage() {
                   className="w-full h-9 gap-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-sm"
                 >
                   <CreditCard className="h-4 w-4" />
-                  {cardLoading ? "Processing…" : "Pay with Paystack"}
+                  {cardLoading ? "Processing…" : "Fund with Paystack"}
                 </Button>
 
                 <div className="relative">
@@ -320,14 +400,29 @@ export default function AdsFundPage() {
                 </Button>
 
                 <p className="text-[11px] text-slate-500">
-                  Wallet transfers require an email verification code. Paystack opens card, bank, USSD,
-                  and transfer in a popup.
+                  Wallet transfers require an email verification code. Fund with Paystack shows a QR
+                  and payment link you can scan or send.
                 </p>
               </>
             )}
           </div>
         </div>
       </div>
+
+      <HostedPayDialog
+        open={!!checkout && !payingHere}
+        onOpenChange={(open) => {
+          if (!open && !payingHere) setCheckout(null)
+        }}
+        checkout={checkout}
+        title="Fund ads wallet"
+        shareTitle="Shettar ads wallet"
+        shareText={`Fund the ads wallet with ₦${Number(checkout?.target_amount || 0).toLocaleString()}.`}
+        amountLabel={`₦${Number(checkout?.target_amount || 0).toLocaleString()}`}
+        feeLabel={`₦${Number(checkout?.paystack_fee || 0).toLocaleString()}`}
+        payingHere={payingHere}
+        onPayHere={payOnThisComputer}
+      />
 
       <ConfirmDialog
         open={showTransferConfirm}

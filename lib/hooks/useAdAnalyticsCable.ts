@@ -6,9 +6,20 @@ import { applyRealtimeUpdate } from "@/lib/store/slices/adsSlice"
 import { getAuthToken } from "@/lib/storage"
 import { isUsableJwt, openCableWebSocket } from "@/lib/cable"
 
-export function useAdAnalyticsCable(businessId: string | null, enabled = true) {
+type AdsBalancePayload = {
+  ads_balance: number
+  lifetime_spend: number
+}
+
+export function useAdAnalyticsCable(
+  businessId: string | null,
+  enabled = true,
+  onBalance?: (data: AdsBalancePayload) => void
+) {
   const dispatch = useAppDispatch()
   const wsRef = useRef<WebSocket | null>(null)
+  const onBalanceRef = useRef(onBalance)
+  onBalanceRef.current = onBalance
 
   useEffect(() => {
     if (!enabled || !businessId || typeof window === "undefined") return
@@ -40,6 +51,10 @@ export function useAdAnalyticsCable(businessId: string | null, enabled = true) {
               lifetime_spend: data.lifetime_spend,
             })
           )
+          onBalanceRef.current?.({
+            ads_balance: data.ads_balance,
+            lifetime_spend: data.lifetime_spend,
+          })
         }
         if (data.event === "stats_updated" && data.campaign_id) {
           dispatch(

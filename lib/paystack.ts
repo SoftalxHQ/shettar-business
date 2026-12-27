@@ -29,6 +29,7 @@ export type PaystackInitResponse = {
   metadata: Record<string, unknown>
   authorization_url?: string
   access_code?: string
+  expires_at?: string
 }
 
 type PaystackTransactionCallbacks = {

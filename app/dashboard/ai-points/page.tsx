@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect, useMemo } from "react"
+import { useState, useEffect, useMemo, useCallback, useRef } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useAppSelector } from "@/lib/store/hooks"
@@ -9,6 +9,7 @@ import { DashboardLayout } from "@/components/dashboard-layout"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { HostedPayDialog } from "@/components/hosted-pay-dialog"
 import { ArrowLeft, CreditCard, Sparkles, Wallet } from "lucide-react"
 import { toast } from "sonner"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
@@ -19,7 +20,9 @@ import {
   verifyAiPointsTopup,
   type AiPointsBalance,
 } from "@/lib/ai-points-api"
-import { calculatePaystackCardFee, openPaystackCardCheckout, type PaystackInitResponse } from "@/lib/paystack"
+import { useAiPointsCable } from "@/lib/hooks/useAiPointsCable"
+import { calculatePaystackCardFee, resumePaystackHostedCheckout } from "@/lib/paystack"
+import type { HostedCheckoutInit } from "@/lib/subscription-checkout"
 
 const QUICK_POINTS = [5, 10, 20, 50]
 
@@ -34,6 +37,10 @@ export default function BuyAiPointsPage() {
   const [isOtpStep, setIsOtpStep] = useState(false)
   const [otp, setOtp] = useState("")
   const [balance, setBalance] = useState<AiPointsBalance | null>(null)
+  const [checkout, setCheckout] = useState<(HostedCheckoutInit & { points?: number }) | null>(null)
+  const [payingHere, setPayingHere] = useState(false)
+  const appliedRef = useRef(false)
+  const baselinePurchasedRef = useRef(0)
 
   const canBuy =
     user?.role === "admin" ||
@@ -54,6 +61,53 @@ export default function BuyAiPointsPage() {
     if (!businessId) return
     fetchAiPoints(businessId).then(setBalance).catch(() => {})
   }, [businessId])
+
+  const markFunded = useCallback(
+    (next: AiPointsBalance, message?: string) => {
+      setBalance(next)
+      setCheckout(null)
+      setPayingHere(false)
+      setCardLoading(false)
+      setPoints("10")
+      if (appliedRef.current) return
+      appliedRef.current = true
+      toast.success(message || "AI points credited")
+      router.push("/dashboard/finance")
+    },
+    [router]
+  )
+
+  useAiPointsCable(businessId, true, (next) => {
+    setBalance(next)
+  })
+
+  useEffect(() => {
+    if (!checkout || !businessId) return
+    const needed = Number(checkout.points || numericPoints)
+    const tick = async () => {
+      try {
+        const next = await fetchAiPoints(businessId)
+        setBalance(next)
+        if (next.purchased >= baselinePurchasedRef.current + needed) {
+          markFunded(next)
+        }
+      } catch {
+        /* keep waiting */
+      }
+    }
+    const id = window.setInterval(() => {
+      void tick()
+    }, 6000)
+    return () => window.clearInterval(id)
+  }, [checkout, businessId, markFunded, numericPoints])
+
+  useEffect(() => {
+    if (!checkout || !balance) return
+    const needed = Number(checkout.points || numericPoints)
+    if (balance.purchased >= baselinePurchasedRef.current + needed) {
+      markFunded(balance)
+    }
+  }, [balance, checkout, markFunded, numericPoints])
 
   if (!canBuy) {
     return (
@@ -121,13 +175,10 @@ export default function BuyAiPointsPage() {
     setCardLoading(true)
     try {
       const result = await verifyAiPointsTopup(businessId, reference)
-      setBalance(result.ai_points)
-      toast.success(result.message || "AI points credited")
-      setPoints("10")
-      router.push("/dashboard/finance")
+      markFunded(result.ai_points, result.message)
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Payment verification failed")
-    } finally {
+      setPayingHere(false)
       setCardLoading(false)
     }
   }
@@ -145,17 +196,36 @@ export default function BuyAiPointsPage() {
 
     setCardLoading(true)
     try {
-      const init = (await initializeAiPointsTopup(businessId, numericPoints)) as PaystackInitResponse
-      openPaystackCardCheckout(init, {
-        email: user.email,
-        onClose: () => setCardLoading(false),
+      const init = (await initializeAiPointsTopup(businessId, numericPoints)) as HostedCheckoutInit & {
+        points?: number
+      }
+      if (!init.authorization_url) {
+        throw new Error("Paystack checkout URL is missing")
+      }
+      appliedRef.current = false
+      baselinePurchasedRef.current = balance?.purchased ?? 0
+      setCheckout({ ...init, points: init.points ?? numericPoints })
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Failed to start payment")
+    } finally {
+      setCardLoading(false)
+    }
+  }
+
+  const payOnThisComputer = () => {
+    if (!checkout) return
+    try {
+      setPayingHere(true)
+      resumePaystackHostedCheckout(checkout, {
+        email: user?.email || checkout.email,
+        onClose: () => setPayingHere(false),
         onSuccess: async (reference) => {
           await verifyPayment(reference)
         },
       })
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Failed to start payment")
-      setCardLoading(false)
+      toast.error(e instanceof Error ? e.message : "Payment failed")
+      setPayingHere(false)
     }
   }
 
@@ -319,7 +389,7 @@ export default function BuyAiPointsPage() {
                   className="w-full h-10 rounded-xl bg-indigo-600 hover:bg-indigo-700"
                 >
                   <CreditCard className="h-4 w-4 mr-2" />
-                  {cardLoading ? "Processing…" : "Pay with Paystack"}
+                  {cardLoading ? "Processing…" : "Fund with Paystack"}
                 </Button>
 
                 <div className="relative">
@@ -349,6 +419,21 @@ export default function BuyAiPointsPage() {
           </div>
         </div>
       </div>
+
+      <HostedPayDialog
+        open={!!checkout && !payingHere}
+        onOpenChange={(open) => {
+          if (!open && !payingHere) setCheckout(null)
+        }}
+        checkout={checkout}
+        title="Fund AI points"
+        shareTitle="Shettar AI points"
+        shareText={`Buy ${Number(checkout?.points || 0)} AI points (₦${Number(checkout?.target_amount || 0).toLocaleString()}).`}
+        amountLabel={`₦${Number(checkout?.target_amount || 0).toLocaleString()} · ${Number(checkout?.points || 0)} points`}
+        feeLabel={`₦${Number(checkout?.paystack_fee || 0).toLocaleString()}`}
+        payingHere={payingHere}
+        onPayHere={payOnThisComputer}
+      />
 
       <ConfirmDialog
         open={showTransferConfirm}

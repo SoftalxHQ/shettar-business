@@ -1,6 +1,6 @@
 import qrcode from "qrcode-generator"
 
-export type SubscriptionCheckoutInit = {
+export type HostedCheckoutInit = {
   reference: string
   reference_code?: string
   plan?: string
@@ -15,8 +15,10 @@ export type SubscriptionCheckoutInit = {
   reused?: boolean
 }
 
-/** Paystack hosted checkout URL for QR / copy-link. Never the STRSUB reference alone. */
-export function paymentLinkForCheckout(init: SubscriptionCheckoutInit): string {
+export type SubscriptionCheckoutInit = HostedCheckoutInit
+
+/** Paystack hosted checkout URL for QR / copy-link. Never the STRSUB / ADS / AIP reference alone. */
+export function paymentLinkForCheckout(init: HostedCheckoutInit): string {
   const url = init.authorization_url?.trim()
   if (!url) {
     throw new Error("Paystack checkout URL is missing")

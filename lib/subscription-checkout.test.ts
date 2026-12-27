@@ -31,4 +31,30 @@ describe("subscription checkout payment link", () => {
       })
     ).toThrow(/checkout URL/i)
   })
+
+  it("encodes ads and AI hosted URLs, not ADS/AIP references", () => {
+    const adsUrl = "https://checkout.paystack.com/ads123"
+    expect(
+      paymentLinkForCheckout({
+        reference: "ADS1234ABCD",
+        target_amount: 10000,
+        charge_amount: 10253.81,
+        paystack_fee: 253.81,
+        email: "desk@hotel.test",
+        authorization_url: adsUrl,
+      })
+    ).toBe(adsUrl)
+
+    const aiUrl = "https://checkout.paystack.com/ai123"
+    expect(
+      paymentLinkForCheckout({
+        reference: "AIP1234ABCD",
+        target_amount: 500,
+        charge_amount: 507.61,
+        paystack_fee: 7.61,
+        email: "desk@hotel.test",
+        authorization_url: aiUrl,
+      })
+    ).toBe(aiUrl)
+  })
 })
