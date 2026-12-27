@@ -63,7 +63,7 @@ export default function RootLayout({
         {hmrBridge ? (
           <script dangerouslySetInnerHTML={{ __html: hmrBridge }} />
         ) : null}
-        <Script src="https://js.paystack.co/v1/inline.js" strategy="afterInteractive" />
+        <Script src="https://js.paystack.co/v2/inline.js" strategy="afterInteractive" />
         <ReduxProvider>
           <NativeSafeArea />
           {children}

@@ -27,6 +27,29 @@ export type PaystackInitResponse = {
   paystack_fee: number
   email: string
   metadata: Record<string, unknown>
+  authorization_url?: string
+  access_code?: string
+}
+
+type PaystackTransactionCallbacks = {
+  callback?: (response: { reference: string }) => void
+  onSuccess?: (response: { reference: string }) => void
+  onClose?: () => void
+  onCancel?: () => void
+}
+
+type PaystackPopupInstance = {
+  resumeTransaction?: (accessCode: string, callbacks?: PaystackTransactionCallbacks) => void
+  newTransaction?: (options: {
+    key: string
+    email: string
+    amount: number
+    ref?: string
+    metadata?: Record<string, unknown>
+    channels?: string[]
+    onSuccess?: (response: { reference: string }) => void
+    onCancel?: () => void
+  }) => void
 }
 
 declare global {
@@ -42,8 +65,79 @@ declare global {
         onClose?: () => void
         callback?: (response: { reference: string }) => void
       }) => { openIframe: () => void }
-    }
+      resumeTransaction?: (accessCode: string, callbacks?: PaystackTransactionCallbacks) => void
+    } & (new () => PaystackPopupInstance)
   }
+}
+
+function onPaidHandler(options: {
+  onSuccess: (reference: string) => void | Promise<void>
+}) {
+  return (response: { reference: string }) => {
+    void options.onSuccess(response.reference)
+  }
+}
+
+function resumeInlinePaystack(
+  accessCode: string,
+  options: {
+    onClose?: () => void
+    onSuccess: (reference: string) => void | Promise<void>
+  }
+): boolean {
+  const Pop = window.PaystackPop
+  if (!Pop) return false
+  const onPaid = onPaidHandler(options)
+  const callbacks: PaystackTransactionCallbacks = {
+    callback: onPaid,
+    onSuccess: onPaid,
+    onClose: options.onClose,
+    onCancel: options.onClose,
+  }
+
+  try {
+    if (typeof Pop === "function") {
+      const popup = new Pop()
+      if (typeof popup.resumeTransaction === "function") {
+        popup.resumeTransaction(accessCode, callbacks)
+        return true
+      }
+    }
+  } catch {
+    /* fall through */
+  }
+
+  try {
+    if (typeof Pop.resumeTransaction === "function") {
+      Pop.resumeTransaction(accessCode, callbacks)
+      return true
+    }
+  } catch {
+    return false
+  }
+
+  return false
+}
+
+/** Open the already-initialized Paystack checkout in-app. Never leaves the window. */
+export function resumePaystackHostedCheckout(
+  init: PaystackInitResponse,
+  options: {
+    email?: string
+    onClose?: () => void
+    onSuccess: (reference: string) => void | Promise<void>
+  }
+): void {
+  const accessCode = init.access_code?.trim()
+  if (accessCode && resumeInlinePaystack(accessCode, options)) {
+    return
+  }
+
+  openPaystackCardCheckout(init, {
+    email: options.email || init.email,
+    onClose: options.onClose,
+    onSuccess: options.onSuccess,
+  })
 }
 
 export function openPaystackCardCheckout(
@@ -58,22 +152,45 @@ export function openPaystackCardCheckout(
   if (!key) {
     throw new Error("Paystack is not configured. Set NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY.")
   }
-  if (!window.PaystackPop) {
+  const Pop = window.PaystackPop
+  if (!Pop) {
     throw new Error("Paystack is still loading. Please try again in a moment.")
   }
 
   const chargeAmount = init.charge_amount || init.target_amount
-  const handler = window.PaystackPop.setup({
+  const amount = Math.round(chargeAmount * 100)
+  const onPaid = onPaidHandler(options)
+
+  if (typeof Pop === "function") {
+    const popup = new Pop()
+    if (typeof popup.newTransaction === "function") {
+      popup.newTransaction({
+        key,
+        email: options.email || init.email,
+        amount,
+        ref: init.reference,
+        metadata: init.metadata,
+        channels: ["card", "bank", "ussd", "bank_transfer"],
+        onSuccess: onPaid,
+        onCancel: options.onClose,
+      })
+      return
+    }
+  }
+
+  if (typeof Pop.setup !== "function") {
+    throw new Error("Paystack checkout is not available in this window.")
+  }
+
+  const handler = Pop.setup({
     key,
     email: options.email || init.email,
-    amount: Math.round(chargeAmount * 100),
+    amount,
     ref: init.reference,
     metadata: init.metadata,
     channels: ["card", "bank", "ussd", "bank_transfer"],
     onClose: options.onClose,
-    callback: (response) => {
-      void options.onSuccess(response.reference)
-    },
+    callback: onPaid,
   })
   handler.openIframe()
 }

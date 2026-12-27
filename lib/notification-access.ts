@@ -2,6 +2,7 @@ import type { User } from "@/lib/mock-auth";
 
 export const NOTIFICATION_CATEGORY_RESTAURANT = "restaurant_orders";
 export const NOTIFICATION_CATEGORY_BOOKINGS = "bookings";
+export const NOTIFICATION_CATEGORY_SUBSCRIPTION = "subscription";
 
 export function canReceiveRestaurantNotifications(user: User | null): boolean {
   if (!user) return false;
@@ -17,6 +18,15 @@ export function canReceiveBookingNotifications(user: User | null): boolean {
   return !!(b?.view || b?.create || b?.checkin_checkout);
 }
 
+export function canReceiveSubscriptionNotifications(user: User | null): boolean {
+  if (!user) return false;
+  if (user.role === "admin" || user.role === "manager") return true;
+  const s = user.permissions?.subscription;
+  const b = user.permissions?.bookings;
+  const r = user.permissions?.restaurant;
+  return !!(s?.view || s?.manage || b?.create || r?.create_orders);
+}
+
 export function canReceiveNotificationCategory(
   user: User | null,
   category: string | undefined
@@ -29,6 +39,9 @@ export function canReceiveNotificationCategory(
   }
   if (category === NOTIFICATION_CATEGORY_BOOKINGS) {
     return canReceiveBookingNotifications(user);
+  }
+  if (category === NOTIFICATION_CATEGORY_SUBSCRIPTION) {
+    return canReceiveSubscriptionNotifications(user);
   }
   return false;
 }

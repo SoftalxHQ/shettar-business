@@ -10,6 +10,7 @@
     "core:window:allow-set-theme",
     "notification:default",
     "shell:default",
+    "shell:allow-open",
     "os:default",
     "core:webview:allow-print",
     "geolocation:allow-check-permissions",

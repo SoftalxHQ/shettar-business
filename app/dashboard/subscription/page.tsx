@@ -1,17 +1,20 @@
 "use client"
 
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import { DashboardLayout } from "@/components/dashboard-layout"
 import { Button } from "@/components/ui/button"
 import { Switch } from "@/components/ui/switch"
 import { Label } from "@/components/ui/label"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
+import { SubscriptionPayDialog } from "@/components/subscription-pay-dialog"
 import { LoadingSpinner } from "@/components/ui/loading-spinner"
 import { Check } from "lucide-react"
 import { useAuth } from "@/lib/auth-context"
 import { getAuthToken } from "@/lib/storage"
-import { openPaystackCardCheckout, type PaystackInitResponse } from "@/lib/paystack"
+import { resumePaystackHostedCheckout } from "@/lib/paystack"
+import { subscribeBusinessSubscriptionChannel } from "@/lib/subscription-cable"
+import type { SubscriptionCheckoutInit } from "@/lib/subscription-checkout"
 import { toast } from "sonner"
 import { format } from "date-fns"
 
@@ -74,11 +77,14 @@ export default function SubscriptionPage() {
   const [subscription, setSubscription] = useState<SubscriptionSnapshot | null>(null)
   const [loading, setLoading] = useState(true)
   const [payingPlan, setPayingPlan] = useState<PlanKey | null>(null)
+  const [payingHere, setPayingHere] = useState(false)
+  const [checkout, setCheckout] = useState<(SubscriptionCheckoutInit & { plan: PlanKey }) | null>(null)
   const [savingAuto, setSavingAuto] = useState(false)
   const [renewPrompt, setRenewPrompt] = useState<boolean | null>(null)
+  const appliedPaymentRef = useRef<string | null>(null)
 
   const load = useCallback(async () => {
-    if (!businessId) return
+    if (!businessId) return null
     const token = getAuthToken()
     const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000"
     const response = await fetch(`${API_URL}/api/v1/user_businesses/${businessId}/subscription`, {
@@ -88,7 +94,9 @@ export default function SubscriptionPage() {
     if (!response.ok) {
       throw new Error(typeof data.error === "string" ? data.error : "Failed to load subscription")
     }
-    setSubscription(data.subscription)
+    const next = data.subscription as SubscriptionSnapshot
+    setSubscription(next)
+    return next
   }, [businessId])
 
   useEffect(() => {
@@ -113,6 +121,48 @@ export default function SubscriptionPage() {
     }
   }, [canView, businessId, load])
 
+  const markPaid = useCallback((next: SubscriptionSnapshot, referenceCode?: string) => {
+    const key = referenceCode || next.payments[0]?.reference_code || "paid"
+    setSubscription(next)
+    setCheckout(null)
+    setPayingPlan(null)
+    setPayingHere(false)
+    if (appliedPaymentRef.current === key) return
+    appliedPaymentRef.current = key
+    toast.success(referenceCode ? `Paid ${referenceCode}` : "Subscription payment received")
+  }, [])
+
+  useEffect(() => {
+    if (!canView || !businessId) return
+    return subscribeBusinessSubscriptionChannel(businessId, (event) => {
+      if (event.event !== "paid" || !event.subscription) return
+      markPaid(event.subscription as SubscriptionSnapshot)
+    })
+  }, [canView, businessId, markPaid])
+
+  useEffect(() => {
+    if (!checkout || !businessId) return
+    const matchesCheckout = (next: SubscriptionSnapshot) =>
+      next.payments.some(
+        (payment) =>
+          payment.reference_code === checkout.reference_code || payment.reference_code === checkout.reference
+      )
+    const tick = async () => {
+      try {
+        const next = await load()
+        if (next && matchesCheckout(next)) {
+          markPaid(next, checkout.reference_code || checkout.reference)
+        }
+      } catch {
+        /* keep waiting */
+      }
+    }
+    const id = window.setInterval(() => {
+      void tick()
+    }, 6000)
+    return () => window.clearInterval(id)
+  }, [checkout, businessId, load, markPaid])
+
   const pay = async (plan: PlanKey) => {
     if (!businessId || !canManage) return
     const price = subscription?.prices[plan] ?? 0
@@ -133,14 +183,29 @@ export default function SubscriptionPage() {
           body: JSON.stringify({ plan }),
         }
       )
-      const init = (await response.json()) as PaystackInitResponse & { error?: string }
+      const init = (await response.json()) as SubscriptionCheckoutInit & { error?: string }
       if (!response.ok) {
         throw new Error(init.error || "Could not start payment")
       }
+      if (!init.authorization_url) {
+        throw new Error("Paystack checkout URL is missing")
+      }
+      setCheckout({ ...init, plan })
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Payment failed")
+      setPayingPlan(null)
+    }
+  }
 
-      openPaystackCardCheckout(init, {
-        email: user?.email || init.email,
-        onClose: () => setPayingPlan(null),
+  const payOnThisComputer = () => {
+    if (!checkout || !businessId) return
+    const token = getAuthToken()
+    const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000"
+    try {
+      setPayingHere(true)
+      resumePaystackHostedCheckout(checkout, {
+        email: user?.email || checkout.email,
+        onClose: () => setPayingHere(false),
         onSuccess: async (reference) => {
           try {
             const verify = await fetch(
@@ -155,18 +220,16 @@ export default function SubscriptionPage() {
             if (!verify.ok) {
               throw new Error(result.error || "Payment verification failed")
             }
-            setSubscription(result.subscription)
-            toast.success(result.reference_code ? `Paid ${result.reference_code}` : "Subscription payment received")
+            markPaid(result.subscription, result.reference_code)
           } catch (error) {
             toast.error(error instanceof Error ? error.message : "Payment verification failed")
-          } finally {
-            setPayingPlan(null)
+            setPayingHere(false)
           }
         },
       })
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Payment failed")
-      setPayingPlan(null)
+      setPayingHere(false)
     }
   }
 
@@ -358,6 +421,22 @@ export default function SubscriptionPage() {
                   onCheckedChange={(checked) => setRenewPrompt(checked)}
                 />
               </div>
+
+              <SubscriptionPayDialog
+                open={!!checkout && !payingHere}
+                onOpenChange={(open) => {
+                  if (!open && !payingHere) {
+                    setCheckout(null)
+                    setPayingPlan(null)
+                  }
+                }}
+                checkout={checkout}
+                planTitle={checkout ? PLAN_COPY[checkout.plan].title : ""}
+                amountLabel={checkout ? naira(checkout.target_amount) : ""}
+                feeLabel={checkout ? naira(checkout.paystack_fee) : ""}
+                payingHere={payingHere}
+                onPayHere={payOnThisComputer}
+              />
 
               <ConfirmDialog
                 open={renewPrompt !== null}
