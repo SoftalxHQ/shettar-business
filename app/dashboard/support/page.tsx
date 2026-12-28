@@ -368,7 +368,7 @@ export default function SupportPage() {
                 rows={4}
                 value={newDescription}
                 onChange={(e) => setNewDescription(e.target.value)}
-                className="w-full resize-none rounded-lg border border-slate-200 bg-white p-2.5 text-sm outline-none focus:ring-1 focus:ring-indigo-500/40"
+                className="w-full resize-none rounded-lg border border-slate-200 bg-white p-2.5 text-sm outline-none focus:ring-1 focus:ring-primary/40 focus:border-primary"
                 placeholder="Provide as much detail as possible…"
               />
             </div>

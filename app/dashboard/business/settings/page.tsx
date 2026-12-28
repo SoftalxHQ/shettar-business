@@ -9,7 +9,7 @@ import { useAuth } from "@/lib/auth-context"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
 import { useEffect, useState } from "react"
-import { Building2, ImageIcon, Upload, X, Loader2, Save, MapPin, Clock, Check, ArrowRight, LocateFixed, UserPlus, UtensilsCrossed, Megaphone, Plus, Trash2 } from "lucide-react"
+import { Building2, ImageIcon, Upload, X, Loader2, Save, MapPin, Clock, Check, ArrowRight, LocateFixed, UserPlus, UtensilsCrossed, Megaphone, Plus, Trash2, Palette, RotateCcw } from "lucide-react"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import { toast } from "sonner"
@@ -37,6 +37,14 @@ import {
   resolveBusinessLogoBlob,
   setCachedBusinessLogo,
 } from "@/lib/business-logo-cache"
+import { invalidateUserBusinessShow } from "@/lib/fetch-user-business"
+import {
+  DEFAULT_BUSINESS_THEME,
+  persistAndApplyBusinessTheme,
+  themeFromBusinessPayload,
+  type BusinessThemeColors,
+} from "@/lib/business-theme"
+import { ThemeColorField } from "@/components/theme-color-field"
 
 interface BusinessData {
   id: number
@@ -102,6 +110,8 @@ interface BusinessData {
     commission_rate?: number | null
     commission_collection_mode?: "on_withdrawal" | "on_booking"
   }
+  ui_theme?: Partial<BusinessThemeColors>
+  theme_background_url?: string | null
 }
 
 type PolicyHighlight = { kind: "allow" | "deny"; text: string }
@@ -153,6 +163,8 @@ function normalizeBusinessData(data: Record<string, unknown>): BusinessData {
     })),
     policy_bullets: Array.isArray(data.policy_bullets) ? (data.policy_bullets as string[]) : [],
     policy_footer: asString(data.policy_footer),
+    ui_theme: themeFromBusinessPayload(data),
+    theme_background_url: typeof data.theme_background_url === "string" ? data.theme_background_url : null,
   }
 }
 
@@ -174,6 +186,11 @@ export default function BusinessSettingsPage() {
   const [mapLoading, setMapLoading] = useState(true)
   const [referrerCode, setReferrerCode] = useState("")
   const [settingsTab, setSettingsTab] = useState("general")
+  const [themeColors, setThemeColors] = useState<BusinessThemeColors>({ ...DEFAULT_BUSINESS_THEME })
+  const [themeBackgroundPreview, setThemeBackgroundPreview] = useState<string | null>(null)
+  const [themeBackgroundFile, setThemeBackgroundFile] = useState<File | null>(null)
+  const [removeThemeBackground, setRemoveThemeBackground] = useState(false)
+  const [themeTouched, setThemeTouched] = useState(false)
 
   useEffect(() => {
     if (user && !canAccessBusinessSettings(user)) {
@@ -201,6 +218,16 @@ export default function BusinessSettingsPage() {
           const data = await response.json()
           setBusinessData(normalizeBusinessData(data))
           updateUser({ restaurantEnabled: !!data.restaurant_enabled })
+          const theme = themeFromBusinessPayload(data)
+          setThemeColors({
+            primary: theme.primary,
+            secondary: theme.secondary,
+            background: theme.background,
+          })
+          setThemeBackgroundPreview(theme.backgroundImageUrl || null)
+          setThemeBackgroundFile(null)
+          setRemoveThemeBackground(false)
+          setThemeTouched(false)
           if (data.logo_url) {
             setLogoPreview(data.logo_url)
           }
@@ -259,6 +286,68 @@ export default function BusinessSettingsPage() {
     }
 
     setIsGettingLocation(false)
+  }
+
+  const updateThemeColor = (key: keyof BusinessThemeColors, hex: string) => {
+    setThemeColors((prev) => ({ ...prev, [key]: hex }))
+    setThemeTouched(true)
+  }
+
+  const handleThemeBackgroundChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    setThemeBackgroundFile(file)
+    const reader = new FileReader()
+    reader.onloadend = () => setThemeBackgroundPreview(reader.result as string)
+    reader.readAsDataURL(file)
+    setRemoveThemeBackground(false)
+    setThemeTouched(true)
+  }
+
+  const clearThemeBackgroundPreview = () => {
+    setThemeBackgroundFile(null)
+    setThemeBackgroundPreview(null)
+    setRemoveThemeBackground(true)
+    setThemeTouched(true)
+  }
+
+  const restoreDefaultTheme = async () => {
+    if (!businessId || !businessData) return
+    setThemeColors({ ...DEFAULT_BUSINESS_THEME })
+    setThemeBackgroundFile(null)
+    setThemeBackgroundPreview(null)
+    setRemoveThemeBackground(true)
+    setThemeTouched(true)
+
+    setIsSaving(true)
+    try {
+      const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000"
+      const token = localStorage.getItem("shettar_auth_token")
+      const formData = new FormData()
+      formData.append("business[ui_theme][primary]", "")
+      formData.append("business[ui_theme][secondary]", "")
+      formData.append("business[ui_theme][background]", "")
+      formData.append("business[remove_theme_background]", "true")
+      const response = await fetch(`${API_URL}/api/v1/user_businesses/${businessId}`, {
+        method: "PATCH",
+        headers: { Authorization: `Bearer ${token}` },
+        body: formData,
+      })
+      const data = await response.json()
+      if (!response.ok) {
+        toast.error("Failed to restore default theme")
+        return
+      }
+      setBusinessData(normalizeBusinessData(data.business))
+      invalidateUserBusinessShow(businessId)
+      persistAndApplyBusinessTheme(businessId, themeFromBusinessPayload(data.business as Record<string, unknown>))
+      setThemeTouched(false)
+      toast.success("Default Shettar theme restored")
+    } catch {
+      toast.error("Failed to restore default theme")
+    } finally {
+      setIsSaving(false)
+    }
   }
 
   const handleLogoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -426,6 +515,17 @@ export default function BusinessSettingsPage() {
         if (removeImages) {
           formData.append("business[remove_images]", "true")
         }
+
+        if (themeTouched) {
+          formData.append("business[ui_theme][primary]", themeColors.primary)
+          formData.append("business[ui_theme][secondary]", themeColors.secondary)
+          formData.append("business[ui_theme][background]", themeColors.background)
+          if (themeBackgroundFile) {
+            formData.append("business[theme_background]", themeBackgroundFile)
+          } else if (removeThemeBackground) {
+            formData.append("business[remove_theme_background]", "true")
+          }
+        }
       }
 
       const response = await fetch(`${API_URL}/api/v1/user_businesses/${businessId}`, {
@@ -446,6 +546,20 @@ export default function BusinessSettingsPage() {
         // Update local state with new data
         setBusinessData(normalizeBusinessData(data.business))
         updateUser({ restaurantEnabled: !!data.business.restaurant_enabled })
+        if (businessId) {
+          invalidateUserBusinessShow(businessId)
+          persistAndApplyBusinessTheme(businessId, themeFromBusinessPayload(data.business as Record<string, unknown>))
+        }
+        const savedTheme = themeFromBusinessPayload(data.business as Record<string, unknown>)
+        setThemeColors({
+          primary: savedTheme.primary,
+          secondary: savedTheme.secondary,
+          background: savedTheme.background,
+        })
+        setThemeBackgroundPreview(savedTheme.backgroundImageUrl || null)
+        setThemeBackgroundFile(null)
+        setRemoveThemeBackground(false)
+        setThemeTouched(false)
         if (businessId) {
           if (data.business.logo_url) {
             setCachedBusinessLogo(businessId, data.business.logo_url)
@@ -577,16 +691,18 @@ export default function BusinessSettingsPage() {
             <TabsList
               className={cn(
                 "h-8 w-fit shrink-0 rounded-xl border border-slate-200 bg-slate-50/40 p-0.5 grid",
-                1 + (editBranding ? 1 : 0) + (editAmenities ? 1 : 0) === 3
-                  ? "grid-cols-3"
-                  : 1 + (editBranding ? 1 : 0) + (editAmenities ? 1 : 0) === 2
-                    ? "grid-cols-2"
-                    : "grid-cols-1"
+                {
+                  "grid-cols-4": 1 + (editBranding ? 2 : 0) + (editAmenities ? 1 : 0) === 4,
+                  "grid-cols-3": 1 + (editBranding ? 2 : 0) + (editAmenities ? 1 : 0) === 3,
+                  "grid-cols-2": 1 + (editBranding ? 2 : 0) + (editAmenities ? 1 : 0) === 2,
+                  "grid-cols-1": 1 + (editBranding ? 2 : 0) + (editAmenities ? 1 : 0) === 1,
+                }
               )}
             >
               <TabsTrigger value="general" className="text-xs">General</TabsTrigger>
               {editBranding && <TabsTrigger value="branding" className="text-xs">Branding</TabsTrigger>}
               {editAmenities && <TabsTrigger value="amenities" className="text-xs">Amenities</TabsTrigger>}
+              {editBranding && <TabsTrigger value="theme" className="text-xs">Theme</TabsTrigger>}
             </TabsList>
 
             <div className="h-0 min-h-0 flex-1 overflow-y-auto overscroll-contain">
@@ -1295,6 +1411,109 @@ export default function BusinessSettingsPage() {
                       </div>
                     ))}
                   </div>
+                </div>
+              </div>
+            </div>
+            )}
+
+            {editBranding && settingsTab === "theme" && (
+            <div className="space-y-3">
+              <div className="rounded-xl border border-slate-200 bg-white">
+                <div className="border-b border-slate-100 px-4 py-2.5">
+                  <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+                    <Palette className="h-4 w-4" />
+                    App theme
+                  </h2>
+                  <p className="mt-0.5 text-[11px] text-slate-500">
+                    Primary and secondary colors apply to buttons. Background color and image apply across the partner app. Paste hex or rgb.
+                  </p>
+                </div>
+                <div className="space-y-4 p-4">
+                  <div className="grid gap-4 md:grid-cols-3">
+                    <ThemeColorField
+                      id="theme-primary"
+                      label="Primary"
+                      hint="Main buttons."
+                      value={themeColors.primary}
+                      onChange={(hex) => updateThemeColor("primary", hex)}
+                    />
+                    <ThemeColorField
+                      id="theme-secondary"
+                      label="Secondary"
+                      hint="Secondary buttons."
+                      value={themeColors.secondary}
+                      onChange={(hex) => updateThemeColor("secondary", hex)}
+                    />
+                    <ThemeColorField
+                      id="theme-background"
+                      label="Background"
+                      hint="App background."
+                      value={themeColors.background}
+                      onChange={(hex) => updateThemeColor("background", hex)}
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label className="text-xs text-slate-600">Background image</Label>
+                    {themeBackgroundPreview ? (
+                      <div className="relative h-28 w-full overflow-hidden rounded-lg border border-slate-200">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={themeBackgroundPreview} alt="Theme background preview" className="h-full w-full object-cover" />
+                        <button
+                          type="button"
+                          onClick={clearThemeBackgroundPreview}
+                          className="absolute right-1.5 top-1.5 z-10 rounded-full bg-red-500 p-1 text-white hover:bg-red-600"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="rounded-lg border border-dashed border-slate-200 p-6 text-center">
+                        <ImageIcon className="mx-auto mb-2 h-8 w-8 text-slate-400" />
+                        <p className="text-xs text-slate-500">No background image</p>
+                      </div>
+                    )}
+                    <Input
+                      type="file"
+                      accept="image/*"
+                      onChange={handleThemeBackgroundChange}
+                      className="h-9 cursor-pointer rounded-lg border-slate-200 text-xs"
+                    />
+                  </div>
+
+                  <div
+                    className="rounded-lg border border-slate-200 p-3"
+                    style={{
+                      backgroundColor: themeColors.background,
+                      backgroundImage: themeBackgroundPreview
+                        ? `linear-gradient(color-mix(in srgb, ${themeColors.background} 78%, transparent), color-mix(in srgb, ${themeColors.background} 78%, transparent)), url("${themeBackgroundPreview}")`
+                        : "none",
+                      backgroundSize: "cover",
+                      backgroundPosition: "center",
+                      backgroundRepeat: "no-repeat",
+                    }}
+                  >
+                    <p className="mb-2 text-[11px] text-slate-500">Preview</p>
+                    <div className="flex gap-2">
+                      <Button type="button" className="h-8 rounded-md" style={{ backgroundColor: themeColors.primary, color: "#fff" }}>
+                        Primary
+                      </Button>
+                      <Button type="button" variant="secondary" className="h-8 rounded-md" style={{ backgroundColor: themeColors.secondary }}>
+                        Secondary
+                      </Button>
+                    </div>
+                  </div>
+
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="h-9 rounded-lg"
+                    onClick={() => void restoreDefaultTheme()}
+                    disabled={isSaving}
+                  >
+                    <RotateCcw className="mr-2 h-4 w-4" />
+                    Restore default theme
+                  </Button>
                 </div>
               </div>
             </div>

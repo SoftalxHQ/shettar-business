@@ -302,7 +302,7 @@ export default function SubscriptionPage() {
               <div
                 className={`rounded-xl border px-4 py-3 text-sm ${
                   subscription.walk_in_open
-                    ? "border-emerald-200 bg-emerald-50 text-emerald-900"
+                    ? "border-primary/30 bg-primary/10 text-primary"
                     : "border-amber-200 bg-amber-50 text-amber-950"
                 }`}
               >
@@ -335,7 +335,7 @@ export default function SubscriptionPage() {
                     <div
                       key={plan}
                       className={`flex flex-col rounded-xl border bg-white p-4 shadow-sm ${
-                        current ? "border-indigo-300 ring-1 ring-indigo-100" : "border-slate-200"
+                        current ? "border-secondary ring-1 ring-secondary/30" : "border-secondary/40"
                       }`}
                     >
                       <div className="flex items-start justify-between gap-2">
@@ -344,7 +344,7 @@ export default function SubscriptionPage() {
                           <p className="text-xs text-slate-500">Billed every {PLAN_COPY[plan].length}</p>
                         </div>
                         {current ? (
-                          <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-medium text-indigo-700">
+                          <span className="rounded-full bg-secondary px-2 py-0.5 text-[11px] font-medium text-secondary-foreground">
                             Current
                           </span>
                         ) : showBestValue ? (
@@ -367,13 +367,13 @@ export default function SubscriptionPage() {
                       <ul className="mt-4 space-y-2">
                         {PLAN_INCLUDES.map((item) => (
                           <li key={item} className="flex items-start gap-2 text-xs text-slate-600">
-                            <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-indigo-600" />
+                            <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-secondary-foreground" />
                             <span>{item}</span>
                           </li>
                         ))}
                       </ul>
                       {current && (
-                        <p className="mt-3 text-xs font-medium text-indigo-700">
+                        <p className="mt-3 text-xs font-medium text-secondary-foreground">
                           Paid through {formatWhen(subscription.current_period_ends_at)}
                         </p>
                       )}
@@ -389,7 +389,7 @@ export default function SubscriptionPage() {
                       )}
                       <Button
                         type="button"
-                        className="mt-4 bg-indigo-600 hover:bg-indigo-700"
+                        className="mt-4"
                         disabled={!canManage || price <= 0 || payingPlan !== null || current || shorter}
                         onClick={() => void pay(plan)}
                       >

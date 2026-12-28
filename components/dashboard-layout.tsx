@@ -67,6 +67,7 @@ import { SupportUnreadBadge } from "@/components/support-unread-badge"
 import { ComplianceAttentionBadge } from "@/components/compliance-attention-badge"
 import { AiPointsSidebarChip } from "@/components/ai-points-sidebar-chip"
 import { getRestaurantNavItems, hasAccessBeyondFrontDesk } from "@/lib/portal-access"
+import { BusinessThemeApplier } from "@/components/business-theme-applier"
 
 const SIDEBAR_COLLAPSED_KEY = "shettar_biz_sidebar_collapsed"
 
@@ -194,7 +195,7 @@ export function DashboardLayout({ children, activeTab }: DashboardLayoutProps) {
 
   if (!user || isLoading) {
     return (
-      <div className="h-dvh flex items-center justify-center bg-slate-50 app-safe-shell">
+      <div className="h-dvh flex items-center justify-center bg-slate-50 app-safe-shell app-theme-shell">
         <LoadingSpinner size={40} />
       </div>
     )
@@ -497,7 +498,8 @@ export function DashboardLayout({ children, activeTab }: DashboardLayoutProps) {
     )
 
     return (
-      <div className="fixed inset-0 flex flex-col overflow-hidden overscroll-none bg-[#f4f5f7] app-safe-shell md:flex-row">
+      <div className="fixed inset-0 flex flex-col overflow-hidden overscroll-none bg-[#f4f5f7] app-safe-shell app-theme-shell md:flex-row">
+        <BusinessThemeApplier businessId={businessId} />
         {/* Phone top bar */}
         <header className="md:hidden shrink-0 z-30 h-14 bg-white/95 backdrop-blur border-b border-slate-200/80">
           <div className="h-full px-3 flex items-center justify-between gap-2">
@@ -655,7 +657,8 @@ export function DashboardLayout({ children, activeTab }: DashboardLayoutProps) {
   ]
 
   return (
-    <div className="h-dvh overflow-hidden flex flex-col bg-[#f4f5f7] app-safe-shell">
+    <div className="h-dvh overflow-hidden flex flex-col bg-[#f4f5f7] app-safe-shell app-theme-shell">
+      <BusinessThemeApplier businessId={businessId} />
       <header className="shrink-0 z-50 h-14 bg-white/90 backdrop-blur border-b border-slate-200/80">
         <div className="h-full px-4 md:px-5 flex items-center justify-between gap-4">
           <Link href="/dashboard" className="flex items-center gap-2.5 hover:opacity-80 transition-opacity shrink-0">

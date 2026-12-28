@@ -31,6 +31,7 @@ import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { SidebarBrandLogo } from "@/components/sidebar-brand-logo";
 import { getRestaurantNavItems } from "@/lib/portal-access";
 import { TopBarNotifications } from "@/components/top-bar-notifications";
+import { BusinessThemeApplier } from "@/components/business-theme-applier";
 
 interface RestaurantDashboardLayoutProps {
   children: React.ReactNode;
@@ -84,7 +85,8 @@ export function RestaurantDashboardLayout({
   const navItems = getRestaurantNavItems(user);
 
   return (
-    <div className="h-dvh overflow-hidden flex flex-col bg-[#f4f5f7] app-safe-shell">
+    <div className="h-dvh overflow-hidden flex flex-col bg-[#f4f5f7] app-safe-shell app-theme-shell">
+      <BusinessThemeApplier businessId={businessId} />
       <header className="shrink-0 z-50 h-14 bg-white/90 backdrop-blur border-b border-slate-200/80">
         <div className="h-full px-4 md:px-5 flex items-center justify-between gap-4">
           <Link

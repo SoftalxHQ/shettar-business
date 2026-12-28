@@ -25,9 +25,10 @@ import { api } from "@/lib/api-client"
 import { toast } from "sonner"
 import { getDefaultDashboardPath } from "@/lib/portal-access"
 import { DesktopDownloadPromoHost } from "@/components/desktop-download-promo-host"
+import { AuthCoverImage } from "@/components/auth-cover-image"
 
 const fieldClass =
-  "form-input w-full shadow-none border border-slate-300 focus:border-indigo-600 focus:border-1x"
+  "form-input w-full shadow-none border border-slate-300 focus:border-primary"
 
 export default function LoginPage() {
   const router = useRouter()
@@ -265,14 +266,8 @@ export default function LoginPage() {
 
       {/* Right side - Formal brand panel */}
       <div className="hidden lg:block relative h-full min-h-0 overflow-hidden">
-        <div
-          className="absolute inset-0 bg-cover bg-center"
-          style={{
-            backgroundImage:
-              "url('https://images.unsplash.com/photo-1542314831-068cd1dbfeeb?auto=format&fit=crop&q=80&w=1920')",
-          }}
-        />
-        <div className="absolute inset-0 bg-gradient-to-br from-indigo-900/90 via-indigo-800/80 to-violet-900/90" />
+        <AuthCoverImage businessId={storedBusinessId || businessId} />
+        <div className="auth-brand-overlay absolute inset-0" />
 
         <div className="absolute top-0 left-0 w-full h-full opacity-10 pointer-events-none">
           <div className="absolute top-10 left-10 w-64 h-64 border border-white rounded-full" />
@@ -280,7 +275,7 @@ export default function LoginPage() {
           <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[120%] h-[120%] bg-[radial-gradient(circle,white_1px,transparent_1px)] bg-[size:40px_40px]" />
         </div>
 
-        <div className="relative h-full flex flex-col items-center justify-center p-12 xl:p-16 text-white text-center overflow-y-auto">
+        <div className="relative z-[1] h-full flex flex-col items-center justify-center p-12 xl:p-16 pb-20 text-white text-center overflow-y-auto">
           <div className="mb-8 p-4 bg-white/10 backdrop-blur-md rounded-2xl border border-white/20 shadow-2xl">
             <Image
               src="/shettar-logo.png"
@@ -327,8 +322,8 @@ export default function LoginPage() {
           )}
         </div>
 
-        <div className="absolute bottom-8 left-0 right-0 text-center opacity-40 pointer-events-none">
-          <p className="text-xs tracking-widest uppercase font-medium">
+        <div className="absolute bottom-8 left-0 right-0 z-[2] text-center pointer-events-none">
+          <p className="text-xs tracking-widest uppercase font-medium text-white/80 drop-shadow">
             Powered by Shettar Intelligence
           </p>
         </div>

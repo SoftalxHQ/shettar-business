@@ -273,7 +273,7 @@ export default function DashboardPage() {
               <div className="relative group">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 group-focus-within:text-indigo-600 transition-colors" />
                 <input
-                  className="w-full h-10 bg-white border border-slate-200 rounded-xl py-2 pl-9 pr-10 text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-400 transition-all text-sm font-mono uppercase tracking-wider shadow-sm"
+                  className="w-full h-10 bg-white border border-slate-200 rounded-xl py-2 pl-9 pr-10 text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all text-sm font-mono uppercase tracking-wider shadow-sm"
                   type="search"
                   placeholder="Booking code"
                   value={searchQuery}
@@ -410,7 +410,7 @@ export default function DashboardPage() {
                         ref={ref}
                         value={displayValue}
                         type="text"
-                        className="w-full h-9 pl-9 pr-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium shadow-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-400 outline-none transition-all cursor-pointer"
+                        className="w-full h-9 pl-9 pr-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium shadow-none focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all cursor-pointer"
                         placeholder="Select dates"
                         readOnly
                       />

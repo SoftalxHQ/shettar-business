@@ -332,7 +332,7 @@ function SupportTicketDetailContent() {
                     value={replyMessage}
                     onChange={(e) => handleReplyChange(e.target.value)}
                     placeholder="Type your reply…"
-                    className="h-20 w-full resize-none rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs outline-none focus:ring-1 focus:ring-indigo-500/40"
+                    className="h-20 w-full resize-none rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs outline-none focus:ring-1 focus:ring-primary/40 focus:border-primary"
                     disabled={isReplying}
                   />
                   <div className="flex justify-end">
