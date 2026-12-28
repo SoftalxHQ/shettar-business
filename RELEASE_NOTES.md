@@ -1,5 +1,15 @@
 # Shettar Business release notes
 
+## 0.1.80
+
+### Highlights
+
+- Business theme: primary, secondary, background, and background image
+- Subscription period cards, notices, date pickers, and form controls follow the theme
+- Auth cover uses the theme image with a lighter primary wash
+- Hosted Paystack checkout for ads, AI points, and subscriptions
+- More reliable notification sound and category permissions
+
 ## 0.1.79
 
 ### Highlights
