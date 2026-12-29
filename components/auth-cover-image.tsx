@@ -19,7 +19,7 @@ export function AuthCoverImage({ businessId }: { businessId?: string | null }) {
 
   const src = useMemo(() => {
     if (!id) return DEFAULT_AUTH_COVER_IMAGE
-    return readCachedBusinessTheme(id)?.backgroundImageUrl || DEFAULT_AUTH_COVER_IMAGE
+    return readCachedBusinessTheme(id)?.authBackgroundImageUrl || DEFAULT_AUTH_COVER_IMAGE
   }, [id])
 
   return (

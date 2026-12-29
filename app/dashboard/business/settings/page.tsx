@@ -112,6 +112,7 @@ interface BusinessData {
   }
   ui_theme?: Partial<BusinessThemeColors>
   theme_background_url?: string | null
+  theme_auth_background_url?: string | null
 }
 
 type PolicyHighlight = { kind: "allow" | "deny"; text: string }
@@ -165,6 +166,7 @@ function normalizeBusinessData(data: Record<string, unknown>): BusinessData {
     policy_footer: asString(data.policy_footer),
     ui_theme: themeFromBusinessPayload(data),
     theme_background_url: typeof data.theme_background_url === "string" ? data.theme_background_url : null,
+    theme_auth_background_url: typeof data.theme_auth_background_url === "string" ? data.theme_auth_background_url : null,
   }
 }
 
@@ -190,6 +192,9 @@ export default function BusinessSettingsPage() {
   const [themeBackgroundPreview, setThemeBackgroundPreview] = useState<string | null>(null)
   const [themeBackgroundFile, setThemeBackgroundFile] = useState<File | null>(null)
   const [removeThemeBackground, setRemoveThemeBackground] = useState(false)
+  const [themeAuthBackgroundPreview, setThemeAuthBackgroundPreview] = useState<string | null>(null)
+  const [themeAuthBackgroundFile, setThemeAuthBackgroundFile] = useState<File | null>(null)
+  const [removeThemeAuthBackground, setRemoveThemeAuthBackground] = useState(false)
   const [themeTouched, setThemeTouched] = useState(false)
 
   useEffect(() => {
@@ -227,6 +232,9 @@ export default function BusinessSettingsPage() {
           setThemeBackgroundPreview(theme.backgroundImageUrl || null)
           setThemeBackgroundFile(null)
           setRemoveThemeBackground(false)
+          setThemeAuthBackgroundPreview(theme.authBackgroundImageUrl || null)
+          setThemeAuthBackgroundFile(null)
+          setRemoveThemeAuthBackground(false)
           setThemeTouched(false)
           if (data.logo_url) {
             setLogoPreview(data.logo_url)
@@ -311,12 +319,33 @@ export default function BusinessSettingsPage() {
     setThemeTouched(true)
   }
 
+  const handleThemeAuthBackgroundChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    setThemeAuthBackgroundFile(file)
+    const reader = new FileReader()
+    reader.onloadend = () => setThemeAuthBackgroundPreview(reader.result as string)
+    reader.readAsDataURL(file)
+    setRemoveThemeAuthBackground(false)
+    setThemeTouched(true)
+  }
+
+  const clearThemeAuthBackgroundPreview = () => {
+    setThemeAuthBackgroundFile(null)
+    setThemeAuthBackgroundPreview(null)
+    setRemoveThemeAuthBackground(true)
+    setThemeTouched(true)
+  }
+
   const restoreDefaultTheme = async () => {
     if (!businessId || !businessData) return
     setThemeColors({ ...DEFAULT_BUSINESS_THEME })
     setThemeBackgroundFile(null)
     setThemeBackgroundPreview(null)
     setRemoveThemeBackground(true)
+    setThemeAuthBackgroundFile(null)
+    setThemeAuthBackgroundPreview(null)
+    setRemoveThemeAuthBackground(true)
     setThemeTouched(true)
 
     setIsSaving(true)
@@ -328,6 +357,7 @@ export default function BusinessSettingsPage() {
       formData.append("business[ui_theme][secondary]", "")
       formData.append("business[ui_theme][background]", "")
       formData.append("business[remove_theme_background]", "true")
+      formData.append("business[remove_theme_auth_background]", "true")
       const response = await fetch(`${API_URL}/api/v1/user_businesses/${businessId}`, {
         method: "PATCH",
         headers: { Authorization: `Bearer ${token}` },
@@ -525,6 +555,11 @@ export default function BusinessSettingsPage() {
           } else if (removeThemeBackground) {
             formData.append("business[remove_theme_background]", "true")
           }
+          if (themeAuthBackgroundFile) {
+            formData.append("business[theme_auth_background]", themeAuthBackgroundFile)
+          } else if (removeThemeAuthBackground) {
+            formData.append("business[remove_theme_auth_background]", "true")
+          }
         }
       }
 
@@ -559,6 +594,9 @@ export default function BusinessSettingsPage() {
         setThemeBackgroundPreview(savedTheme.backgroundImageUrl || null)
         setThemeBackgroundFile(null)
         setRemoveThemeBackground(false)
+        setThemeAuthBackgroundPreview(savedTheme.authBackgroundImageUrl || null)
+        setThemeAuthBackgroundFile(null)
+        setRemoveThemeAuthBackground(false)
         setThemeTouched(false)
         if (businessId) {
           if (data.business.logo_url) {
@@ -1425,7 +1463,7 @@ export default function BusinessSettingsPage() {
                     App theme
                   </h2>
                   <p className="mt-0.5 text-[11px] text-slate-500">
-                    Primary and secondary colors apply to buttons. Background color and image apply across the partner app. Paste hex or rgb.
+                    Primary and secondary colors apply to buttons. Background color and image apply across the partner app. Auth background is only used on login, sign up, and password pages. Paste hex or rgb.
                   </p>
                 </div>
                 <div className="space-y-4 p-4">
@@ -1455,6 +1493,7 @@ export default function BusinessSettingsPage() {
 
                   <div className="space-y-1.5">
                     <Label className="text-xs text-slate-600">Background image</Label>
+                    <p className="text-[11px] text-slate-500">Shows behind the partner app after sign-in.</p>
                     {themeBackgroundPreview ? (
                       <div className="relative h-28 w-full overflow-hidden rounded-lg border border-slate-200">
                         {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -1477,6 +1516,35 @@ export default function BusinessSettingsPage() {
                       type="file"
                       accept="image/*"
                       onChange={handleThemeBackgroundChange}
+                      className="h-9 cursor-pointer rounded-lg border-slate-200 text-xs"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label className="text-xs text-slate-600">Auth background image</Label>
+                    <p className="text-[11px] text-slate-500">Login, sign up, forgot password, and reset password only.</p>
+                    {themeAuthBackgroundPreview ? (
+                      <div className="relative h-28 w-full overflow-hidden rounded-lg border border-slate-200">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={themeAuthBackgroundPreview} alt="Auth background preview" className="h-full w-full object-cover" />
+                        <button
+                          type="button"
+                          onClick={clearThemeAuthBackgroundPreview}
+                          className="absolute right-1.5 top-1.5 z-10 rounded-full bg-red-500 p-1 text-white hover:bg-red-600"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="rounded-lg border border-dashed border-slate-200 p-6 text-center">
+                        <ImageIcon className="mx-auto mb-2 h-8 w-8 text-slate-400" />
+                        <p className="text-xs text-slate-500">Default hotel photo until you upload one</p>
+                      </div>
+                    )}
+                    <Input
+                      type="file"
+                      accept="image/*"
+                      onChange={handleThemeAuthBackgroundChange}
                       className="h-9 cursor-pointer rounded-lg border-slate-200 text-xs"
                     />
                   </div>

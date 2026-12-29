@@ -14,6 +14,7 @@ export type BusinessThemeColors = {
 
 export type BusinessTheme = BusinessThemeColors & {
   backgroundImageUrl?: string | null
+  authBackgroundImageUrl?: string | null
 }
 
 const cachePrefix = "shettar_biz_theme_"
@@ -76,7 +77,8 @@ export function isDefaultBusinessTheme(theme: BusinessTheme): boolean {
     parseThemeColor(theme.primary) === DEFAULT_BUSINESS_THEME.primary &&
     parseThemeColor(theme.secondary) === DEFAULT_BUSINESS_THEME.secondary &&
     parseThemeColor(theme.background) === DEFAULT_BUSINESS_THEME.background &&
-    !theme.backgroundImageUrl
+    !theme.backgroundImageUrl &&
+    !theme.authBackgroundImageUrl
   )
 }
 
@@ -84,11 +86,13 @@ export function themeFromBusinessPayload(data: Record<string, unknown> | null | 
   const raw = data?.ui_theme
   const colors = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {}
   const image = typeof data?.theme_background_url === "string" ? data.theme_background_url : null
+  const authImage = typeof data?.theme_auth_background_url === "string" ? data.theme_auth_background_url : null
   return {
     primary: parseThemeColor(String(colors.primary || "")) || DEFAULT_BUSINESS_THEME.primary,
     secondary: parseThemeColor(String(colors.secondary || "")) || DEFAULT_BUSINESS_THEME.secondary,
     background: parseThemeColor(String(colors.background || "")) || DEFAULT_BUSINESS_THEME.background,
     backgroundImageUrl: image,
+    authBackgroundImageUrl: authImage,
   }
 }
 
@@ -103,6 +107,7 @@ export function readCachedBusinessTheme(businessId: string): BusinessTheme | nul
       secondary: parseThemeColor(String(parsed.secondary || "")) || DEFAULT_BUSINESS_THEME.secondary,
       background: parseThemeColor(String(parsed.background || "")) || DEFAULT_BUSINESS_THEME.background,
       backgroundImageUrl: parsed.backgroundImageUrl || null,
+      authBackgroundImageUrl: parsed.authBackgroundImageUrl || null,
     }
   } catch {
     return null
@@ -123,6 +128,7 @@ export function writeCachedBusinessTheme(businessId: string, theme: BusinessThem
         secondary: theme.secondary,
         background: theme.background,
         backgroundImageUrl: theme.backgroundImageUrl || null,
+        authBackgroundImageUrl: theme.authBackgroundImageUrl || null,
       })
     )
   } catch {
@@ -139,7 +145,25 @@ export function clearCachedBusinessTheme(businessId: string) {
   }
 }
 
+/** Host + path only — S3/ActiveStorage signatures change on every API response. */
+function stableMediaKey(url: string | null | undefined): string {
+  if (!url) return ""
+  try {
+    const parsed = new URL(url)
+    return `${parsed.host}${parsed.pathname}`
+  } catch {
+    return url.split("?")[0]
+  }
+}
+
+function reuseCachedMediaUrl(cached: string | null | undefined, next: string | null | undefined): string | null {
+  if (!next) return null
+  if (cached && stableMediaKey(cached) === stableMediaKey(next)) return cached
+  return next
+}
+
 function setVar(el: HTMLElement, name: string, value: string) {
+  if (el.style.getPropertyValue(name) === value) return
   el.style.setProperty(name, value)
 }
 
@@ -212,8 +236,18 @@ function themesEqual(a: BusinessTheme, b: BusinessTheme): boolean {
     a.primary === b.primary &&
     a.secondary === b.secondary &&
     a.background === b.background &&
-    (a.backgroundImageUrl || "") === (b.backgroundImageUrl || "")
+    stableMediaKey(a.backgroundImageUrl) === stableMediaKey(b.backgroundImageUrl) &&
+    stableMediaKey(a.authBackgroundImageUrl) === stableMediaKey(b.authBackgroundImageUrl)
   )
+}
+
+function withStableMediaUrls(cached: BusinessTheme | null, server: BusinessTheme): BusinessTheme {
+  if (!cached) return server
+  return {
+    ...server,
+    backgroundImageUrl: reuseCachedMediaUrl(cached.backgroundImageUrl, server.backgroundImageUrl),
+    authBackgroundImageUrl: reuseCachedMediaUrl(cached.authBackgroundImageUrl, server.authBackgroundImageUrl),
+  }
 }
 
 export function persistAndApplyBusinessTheme(businessId: string, theme: BusinessTheme) {
@@ -222,13 +256,10 @@ export function persistAndApplyBusinessTheme(businessId: string, theme: Business
 }
 
 export function syncBusinessThemeFromServer(businessId: string, data: Record<string, unknown>) {
-  const serverTheme = themeFromBusinessPayload(data)
+  const serverTheme = withStableMediaUrls(readCachedBusinessTheme(businessId), themeFromBusinessPayload(data))
   const cached = readCachedBusinessTheme(businessId)
-  if (!cached || !themesEqual(cached, serverTheme)) {
-    persistAndApplyBusinessTheme(businessId, serverTheme)
-    return
-  }
-  applyBusinessTheme(serverTheme)
+  if (cached && themesEqual(cached, serverTheme)) return
+  persistAndApplyBusinessTheme(businessId, serverTheme)
 }
 
 export async function loadAndApplyBusinessTheme(businessId: string) {
