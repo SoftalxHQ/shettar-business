@@ -285,6 +285,9 @@ export function useUpdater(): UpdaterState {
         ) {
           url = `https://play.google.com/store/apps/details?id=${ANDROID_PACKAGE_ID}`;
         }
+        // #region agent log
+        fetch('http://127.0.0.1:7490/ingest/c52fee08-c9da-4ed1-bb4e-e7584b57c63c',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'634b21'},body:JSON.stringify({sessionId:'634b21',hypothesisId:'D',location:'lib/hooks/useUpdater.ts:installUpdate',message:'mobile installUpdate openExternalUrl',data:{installVia,hasUrl:Boolean(url),urlHost:(()=>{try{return new URL(url).host}catch{return 'invalid'}})()},timestamp:Date.now()})}).catch(()=>{});
+        // #endregion
         await openExternalUrl(url);
         setInstalling(false);
         return;

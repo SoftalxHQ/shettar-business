@@ -25,6 +25,7 @@ tauri = { version = "2.11.5", features = [] }
 tauri-plugin-log = "2.9"
 tauri-plugin-notification = "2"
 tauri-plugin-shell = "2"
+tauri-plugin-opener = "=2.5.5"
 tauri-plugin-os = "2"
 tauri-plugin-geolocation = "2"
 # Patched transitive pins for Dependabot advisories

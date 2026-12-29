@@ -11,6 +11,8 @@
     "notification:default",
     "shell:default",
     "shell:allow-open",
+    "opener:default",
+    "opener:allow-open-url",
     "os:default",
     "core:webview:allow-print",
     "geolocation:allow-check-permissions",
