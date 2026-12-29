@@ -1,5 +1,12 @@
 # Shettar Business release notes
 
+## 0.1.81
+
+### Highlights
+
+- Android/iOS **Download update** and **View changelog** open in the system browser (plugin-opener)
+- Auth pages use a separate background image from the in-app theme background
+
 ## 0.1.80
 
 ### Highlights

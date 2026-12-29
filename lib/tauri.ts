@@ -314,34 +314,9 @@ export const printHtml = async (html: string) => {
 export const openExternalUrl = async (url: string): Promise<void> => {
   if (!url) return;
 
-  const urlMeta = (() => {
-    try {
-      const parsed = new URL(url)
-      return { protocol: parsed.protocol, host: parsed.host, pathname: parsed.pathname }
-    } catch {
-      return { protocol: "invalid", host: "", pathname: url.slice(0, 80) }
-    }
-  })()
-  const ua = typeof navigator !== "undefined" ? navigator.userAgent : ""
-  const isMobileOs = /Android|iPhone|iPad|iPod/i.test(ua)
-
   if (isTauri()) {
-    // #region agent log
-    fetch('http://127.0.0.1:7490/ingest/c52fee08-c9da-4ed1-bb4e-e7584b57c63c',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'634b21'},body:JSON.stringify({sessionId:'634b21',hypothesisId:'A',runId:'post-fix',location:'lib/tauri.ts:openExternalUrl',message:'tauri openExternalUrl start',data:{urlMeta,isMobileOs,uaSnippet:ua.slice(0,80),plugin:'opener'},timestamp:Date.now()})}).catch(()=>{});
-    // #endregion
-    try {
-      const { openUrl } = await import("@tauri-apps/plugin-opener");
-      await openUrl(url);
-      // #region agent log
-      fetch('http://127.0.0.1:7490/ingest/c52fee08-c9da-4ed1-bb4e-e7584b57c63c',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'634b21'},body:JSON.stringify({sessionId:'634b21',hypothesisId:'A',runId:'post-fix',location:'lib/tauri.ts:openExternalUrl',message:'plugin-opener openUrl succeeded',data:{urlMeta,plugin:'opener'},timestamp:Date.now()})}).catch(()=>{});
-      // #endregion
-    } catch (err) {
-      const errMsg = err instanceof Error ? err.message : String(err)
-      // #region agent log
-      fetch('http://127.0.0.1:7490/ingest/c52fee08-c9da-4ed1-bb4e-e7584b57c63c',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'634b21'},body:JSON.stringify({sessionId:'634b21',hypothesisId:'A',runId:'post-fix',location:'lib/tauri.ts:openExternalUrl',message:'plugin-opener openUrl failed',data:{urlMeta,errMsg,isMobileOs,plugin:'opener'},timestamp:Date.now()})}).catch(()=>{});
-      // #endregion
-      throw err
-    }
+    const { openUrl } = await import("@tauri-apps/plugin-opener");
+    await openUrl(url);
     return;
   }
 
